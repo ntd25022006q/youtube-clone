@@ -1,23 +1,26 @@
-import React, { useContext, useEffect, useState, useRef } from "react";
+import React, { useContext, useEffect, useState, useRef, lazy, Suspense } from "react";
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
 import Home from "./pages/Home";
-import VideoDetail from "./pages/VideoDetail";
-import SearchResults from "./pages/SearchResults";
-import Channel from "./pages/Channel";
-import History from "./pages/History";
-import LikedVideos from "./pages/LikedVideos";
-import YourChannel from "./pages/YourChannel";
-import Playlists from "./pages/Playlists";
-import WatchLater from "./pages/WatchLater";
-import YourVideos from "./pages/YourVideos";
-import Downloads from "./pages/Downloads";
-import Shorts from "./pages/Shorts";
-import Subscriptions from "./pages/Subscriptions";
-import ChessModal from "./components/ChessModal";
 import { YoutubeContext, YoutubeProvider } from "./context/YoutubeContext";
 import { User, Library, Clock, Film, Download, History as HistoryIcon, ThumbsUp, Tv } from "lucide-react";
 import "./App.css";
+
+// Code-split heavy route components so initial Home load is ultra-fast
+const VideoDetail = lazy(() => import("./pages/VideoDetail"));
+const SearchResults = lazy(() => import("./pages/SearchResults"));
+const Channel = lazy(() => import("./pages/Channel"));
+const History = lazy(() => import("./pages/History"));
+const LikedVideos = lazy(() => import("./pages/LikedVideos"));
+const YourChannel = lazy(() => import("./pages/YourChannel"));
+const Playlists = lazy(() => import("./pages/Playlists"));
+const WatchLater = lazy(() => import("./pages/WatchLater"));
+const YourVideos = lazy(() => import("./pages/YourVideos"));
+const Downloads = lazy(() => import("./pages/Downloads"));
+const Shorts = lazy(() => import("./pages/Shorts"));
+const Subscriptions = lazy(() => import("./pages/Subscriptions"));
+const NativeYouTube = lazy(() => import("./pages/NativeYouTube"));
+const ChessModal = lazy(() => import("./components/ChessModal"));
 
 // Reusable Sign-In Gate component
 const SignInGate = ({ children, title, desc, icon: Icon }) => {
@@ -265,7 +268,9 @@ function AppContent() {
           className={`content-area ${showNative || activePage === "watch" ? "no-sidebar" : (!isSidebarExpanded || activePage === "shorts" ? "collapsed" : "")}`} 
           style={showNative ? { padding: 0, margin: 0, maxWidth: "100%", width: "100%", height: "calc(100vh - 56px)" } : (activePage === "shorts" ? { padding: 0, overflowX: "hidden" } : {})}
         >
-          {renderPage()}
+          <Suspense fallback={<div style={{ minHeight: "60vh" }} />}>
+            {renderPage()}
+          </Suspense>
         </main>
       </div>
       {!showNative && activeVideo && isMiniplayerActive && (
@@ -274,7 +279,9 @@ function AppContent() {
           style={miniPos.x !== null ? { left: `${miniPos.x}px`, top: `${miniPos.y}px`, right: 'auto', bottom: 'auto' } : {}}
           onPointerDown={handleMiniDragStart}
         >
-          <VideoDetail key={`mini_${activeVideo.id}`} />
+          <Suspense fallback={null}>
+            <VideoDetail key={`mini_${activeVideo.id}`} />
+          </Suspense>
         </div>
       )}
 
@@ -286,12 +293,16 @@ function AppContent() {
       )}
 
       {/* Chess.com Interactive Engine & Minimax Modal */}
-      <ChessModal
-        isOpen={isChessModalOpen}
-        onClose={() => setIsChessModalOpen(false)}
-        isMinimized={isChessMinimized}
-        onToggleMinimize={() => setIsChessMinimized(!isChessMinimized)}
-      />
+      {(isChessModalOpen || isChessMinimized) && (
+        <Suspense fallback={null}>
+          <ChessModal
+            isOpen={isChessModalOpen}
+            onClose={() => setIsChessModalOpen(false)}
+            isMinimized={isChessMinimized}
+            onToggleMinimize={() => setIsChessMinimized(!isChessMinimized)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

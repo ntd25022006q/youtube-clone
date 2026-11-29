@@ -2735,7 +2735,9 @@ export const YoutubeProvider = ({ children }) => {
       const commentInstances = [
         primaryInstance,
         ...instances.filter(i => i !== primaryInstance)
-      ].slice(0, 8);
+      ]
+        .filter(i => typeof i === "string" && i !== "null" && i !== "undefined")
+        .slice(0, 8);
 
       const fetchCommentsFromSingle = async (cInst, signal) => {
         const url = `${cInst}/api/v1/comments/${videoId}?hl=vi`;

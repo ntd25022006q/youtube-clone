@@ -289,8 +289,8 @@ const Home = () => {
 
   const isAllCategory = selectedCategory === "Tất cả" && homeShorts && homeShorts.length > 0;
   
-  // Top videos above Shorts: exactly 6 (2 full rows of 3 videos)
-  const topCount = isAllCategory ? Math.min(6, validVideos.length) : 0;
+  // Top videos above Shorts: 8 (2 full rows of 4 on desktop, 4 full rows of 2 on tablet)
+  const topCount = isAllCategory ? Math.min(8, Math.floor(validVideos.length / 4) * 4) : 0;
   const topVideos = isAllCategory ? validVideos.slice(0, topCount) : [];
 
   // Bottom videos below Shorts: all remaining videos seamlessly rendered

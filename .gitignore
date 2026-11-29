@@ -35,6 +35,9 @@ public/downloads/
 *.sln
 *.sw?
 
+# Rust build artifacts
+rust-engine/target/
+
 # Scratch, experiments and unrelated tools
 chess-trainer/
 chrono_spec/

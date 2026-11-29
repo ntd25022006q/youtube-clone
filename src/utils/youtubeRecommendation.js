@@ -8,6 +8,11 @@
  * ============================================================================
  */
 
+import {
+  rustExtractTopicVector,
+  rustCosineSimilarity,
+} from "./rustWasmBridge.js";
+
 // Core Topic Taxonomies & Semantic Lexicon for YouTube Content
 export const TOPIC_LEXICON = {
   music: [
@@ -58,6 +63,11 @@ export function extractVideoTopicVector(video) {
   if (!video) return { general: 1.0 };
 
   const text = `${video.title || ""} ${video.description || ""} ${video.channel?.name || ""} ${video.category || ""}`.toLowerCase();
+  const rustVec = rustExtractTopicVector(text);
+  if (rustVec) {
+    return rustVec;
+  }
+
   const vector = {};
   let totalScore = 0;
 
@@ -99,20 +109,7 @@ export function extractVideoTopicVector(video) {
  */
 export function cosineSimilarity(vecA, vecB) {
   if (!vecA || !vecB) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-
-  for (const [k, v] of Object.entries(vecA)) {
-    normA += v * v;
-    if (vecB[k]) dot += v * vecB[k];
-  }
-  for (const v of Object.values(vecB)) {
-    normB += v * v;
-  }
-
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  return rustCosineSimilarity(vecA, vecB);
 }
 
 /**
