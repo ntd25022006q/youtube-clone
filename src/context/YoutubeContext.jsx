@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useRef, useCallback } from "react";
 import { mockVideos } from "../data/mockData";
-import { globalTranspositionTable, globalEloEngine } from "../utils/chessAlgorithms";
+import { globalTranspositionTable, globalEloEngine } from "../utils/cacheAndRanking";
 import { globalYouTubeEngine } from "../utils/youtubeRecommendation";
 import { rustDedupeIds } from "../utils/rustWasmBridge";
 
@@ -1391,7 +1391,7 @@ export const DEFAULT_HOME_SHORTS = [
     views: "1,8 Tr",
     likes: 95000,
     commentsCount: 520,
-    channel: { id: "UCst319", name: "ST.319 Entertainment", avatar: "https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj" }
+    channel: { id: "UCSnVteUNlhr1SqCjTQx0PDQ", name: "ST.319 Entertainment", avatar: "https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj" }
   },
   {
     id: "short_fb_1_8Z3M8U5vU",
@@ -1400,7 +1400,7 @@ export const DEFAULT_HOME_SHORTS = [
     views: "2,2 Tr",
     likes: 130000,
     commentsCount: 680,
-    channel: { id: "UCst319", name: "ST.319 Entertainment", avatar: "https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj" }
+    channel: { id: "UCSnVteUNlhr1SqCjTQx0PDQ", name: "ST.319 Entertainment", avatar: "https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj" }
   },
   {
     id: "short_fb_7417lF53PZg",
@@ -1509,16 +1509,39 @@ export const YoutubeProvider = ({ children }) => {
       const parts = path.split("/").filter(Boolean);
       let id = (parts[1] || params.get("id") || "").trim();
       if (id === "UCGaV49s3N3x3k625aX2Q8sw" || id === "UCIyA28-01x4z60eWQ2kiNbA" || id.toLowerCase() === "uciya28-01x4z60ewq2kinba") id = "UClyA28-01x4z60eWQ2kiNbA";
+      if (id === "UCst319") id = "UCSnVteUNlhr1SqCjTQx0PDQ";
       if (id && id !== "undefined" && id !== "null") return { page: "channel", channelId: id };
-      return { page: "channel", channelId: "UClyA28-01x4z60eWQ2kiNbA" };
+      const fallbackChId = "UClyA28-01x4z60eWQ2kiNbA";
+      try {
+        if (typeof window !== "undefined") {
+          window.history.replaceState({ page: "channel", channel: { id: fallbackChId } }, "", `/channel?id=${fallbackChId}`);
+        }
+      } catch (e) {}
+      return { page: "channel", channelId: fallbackChId };
     } else if (path === "/results" || params.get("search_query") || params.get("q")) {
       const q = params.get("search_query") || params.get("q");
       if (q) return { page: "search", query: q };
     } else if (path !== "/") {
-      const page = path.replace("/", "");
-      const validPages = ["shorts", "history", "liked", "watchlater", "playlists", "downloads", "yourchannel", "yourvideos"];
-      if (validPages.includes(page)) {
-        return { page };
+      const rawPage = path.replace(/^\/+|\/+$/g, "");
+      const pageAliases = {
+        watchlater: "watch-later",
+        yourchannel: "your-channel",
+        yourvideos: "your-videos",
+      };
+      const normalizedPage = pageAliases[rawPage] || rawPage;
+      const validPages = [
+        "shorts",
+        "subscriptions",
+        "history",
+        "liked",
+        "watch-later",
+        "playlists",
+        "downloads",
+        "your-channel",
+        "your-videos",
+      ];
+      if (validPages.includes(normalizedPage)) {
+        return { page: normalizedPage };
       }
     }
     return { page: "home" };
@@ -1743,23 +1766,26 @@ export const YoutubeProvider = ({ children }) => {
   }, [instances]);
 
   useEffect(() => {
-    if (activeVideo) {
-      localStorage.setItem("yt_active_video", JSON.stringify(activeVideo));
-    } else {
-      localStorage.removeItem("yt_active_video");
-    }
+    try {
+      if (activeVideo) {
+        localStorage.setItem("yt_active_video", JSON.stringify(activeVideo));
+      } else {
+        localStorage.removeItem("yt_active_video");
+      }
+    } catch (e) {}
   }, [activeVideo]);
 
   useEffect(() => {
-    if (activeChannel) {
-      localStorage.setItem("yt_active_channel", JSON.stringify(activeChannel));
-    } else {
+    try {
+      // Never serialize huge activeChannel video lists into localStorage (prevents QuotaExceededError & scroll jank)
       localStorage.removeItem("yt_active_channel");
-    }
-  }, [activeChannel]);
+    } catch (e) {}
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem("yt_search_query", searchQuery);
+    try {
+      localStorage.setItem("yt_search_query", searchQuery);
+    } catch (e) {}
   }, [searchQuery]);
 
   // Handle periodic dynamic notifications for subscribed channels
@@ -3477,7 +3503,7 @@ export const YoutubeProvider = ({ children }) => {
         chId = "UCabsTV34JwALXKGMqHpvUiA";
         chName = "VTV24";
       } else if (lower.includes("st.319") || lower.includes("st319")) {
-        chId = "UCst319";
+        chId = "UCSnVteUNlhr1SqCjTQx0PDQ";
         chName = "ST.319 Entertainment";
       } else if (lower.includes("mixi")) {
         chId = "UC5Btzj2W_f5VqAEvE7K2yew";
@@ -3628,14 +3654,6 @@ export const YoutubeProvider = ({ children }) => {
             setChannelContinuation(itData.videosContinuation || null);
             setHasMoreChannelVideos(Boolean(itData.videosContinuation));
             setIsChannelLoading(false);
-
-            if (parsedVideos.length > 0) {
-              setVideos(prev => {
-                const uniqueIds = new Set(parsedVideos.map(v => v.id));
-                const filtered = prev.filter(v => !uniqueIds.has(v.id));
-                return [...parsedVideos, ...filtered];
-              });
-            }
             return;
           }
         }
@@ -3829,6 +3847,12 @@ export const YoutubeProvider = ({ children }) => {
     }
   };
 
+  // Keep latest channel loader in ref for popstate Back/Forward recovery
+  const handleChannelSelectRef = useRef(null);
+  useEffect(() => {
+    handleChannelSelectRef.current = handleChannelSelect;
+  }, [handleChannelSelect]);
+
   // Handle popstate for browser back/forward navigation
   useEffect(() => {
     const handlePopState = (event) => {
@@ -3837,8 +3861,15 @@ export const YoutubeProvider = ({ children }) => {
         if (state.page) setActivePage(state.page);
         if (state.video) setActiveVideo(state.video);
         else setActiveVideo(null);
-        if (state.channel) setActiveChannel(state.channel);
-        else setActiveChannel(null);
+        if (state.channel) {
+          if (state.page === "channel" && (!Array.isArray(state.channel.videos) || state.channel.videos.length === 0) && state.channel.id && handleChannelSelectRef.current) {
+            handleChannelSelectRef.current(state.channel);
+          } else {
+            setActiveChannel(state.channel);
+          }
+        } else {
+          setActiveChannel(null);
+        }
         if (state.query) setSearchQuery(state.query);
       } else {
         setActivePage("home");
@@ -3864,11 +3895,11 @@ export const YoutubeProvider = ({ children }) => {
         const tempVideo = foundMock || { id: initial.videoId, title: "", channel: { name: "", avatar: DEFAULT_AVATAR } };
         handleVideoSelect(tempVideo);
       } else if (initial.page === "channel" && initial.channelId) {
-        let chId = (initial.channelId && initial.channelId !== "undefined" && initial.channelId !== "null") ? initial.channelId : "UCst319";
+        let chId = (initial.channelId && initial.channelId !== "undefined" && initial.channelId !== "null") ? initial.channelId : "UCSnVteUNlhr1SqCjTQx0PDQ";
         if (chId === "UCGaV49s3N3x3k625aX2Q8sw") chId = "UClyA28-01x4z60eWQ2kiNbA";
         const isGenius = chId === "UCyFZMEnm1il5Wv3a6tPscbA" || chId.toLowerCase().includes("genius");
         const isSonTung = !isGenius && (chId === "UClyA28-01x4z60eWQ2kiNbA" || chId.toLowerCase().includes("sontung") || chId.toLowerCase().includes("sntng"));
-        const isSt319 = chId === "UCst319" || chId.toLowerCase().includes("st319");
+        const isSt319 = chId === "UCSnVteUNlhr1SqCjTQx0PDQ" || chId === "UCst319" || chId.toLowerCase().includes("st319");
         const isTony = chId === "UC7CplVVDYKBeraVcPuI3xUQ" || chId.toLowerCase().includes("tonyphung");
         const isVtv24 = chId === "UCabsTV34JwALXKGMqHpvUiA" || chId.toLowerCase().includes("vtv24");
         const isTng = chId === "UC3QLI0FHwACCaa91Xdpam2A" || chId.toLowerCase().includes("trainghiemgame");
@@ -3891,7 +3922,7 @@ export const YoutubeProvider = ({ children }) => {
           };
         } else if (isSt319) {
           tempChannel = {
-            id: "UCst319",
+            id: "UCSnVteUNlhr1SqCjTQx0PDQ",
             name: "ST.319 Entertainment",
             avatar: "https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj"
           };

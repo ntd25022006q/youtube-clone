@@ -1361,7 +1361,7 @@ const getPlayableVideoId = (rawId = '', item = null) => {
       } else if (lower.includes("mixi")) {
         resolvedId = "UC5Btzj2W_f5VqAEvE7K2yew";
       } else if (lower.includes("st.319") || lower.includes("st319")) {
-        resolvedId = "UCst319";
+        resolvedId = "UCSnVteUNlhr1SqCjTQx0PDQ";
       } else if (chName) {
         resolvedId = chName;
       }

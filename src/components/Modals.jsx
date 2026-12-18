@@ -660,7 +660,7 @@ export const GoogleLoginModal = ({ onClose }) => {
                   color: "#3c4043",
                   cursor: "pointer",
                   margin: "0 auto 24px auto",
-                  display: "table"
+                  width: "fit-content"
                 }}
               >
                 <span>{emailInput}</span>

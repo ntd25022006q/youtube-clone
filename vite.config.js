@@ -607,12 +607,12 @@ function attachApiMiddlewares(server) {
                     chName = 'Lofi Bầu Trời Nhạc';
                     chAvatar = 'https://yt3.googleusercontent.com/ytc/AIdro_n98_Xm5y50_t-Y3Y6J0D5E3v_n0mEwK5=s240-c-k-c0x00ffffff-no-rj';
                   } else {
-                    chName = 'V-Trending Music';
-                    chAvatar = 'https://yt3.ggpht.com/a/default-user=s240-c-k-c0x00ffffff-no-rj';
+                    chName = 'Kênh YouTube';
+                    chAvatar = '';
                   }
                 }
                 if (!chAvatar) {
-                  chAvatar = 'https://yt3.ggpht.com/a/default-user=s240-c-k-c0x00ffffff-no-rj';
+                  chAvatar = '';
                 }
 
                 videos.push({

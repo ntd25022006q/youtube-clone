@@ -26,6 +26,9 @@ const deletedTargets = [
   "src/assets/hero.png",
   "src/assets/react.svg",
   "src/assets/vite.svg",
+  "src/utils/chessAlgorithms.js",
+  "src/App.css",
+  "public/icons.svg",
 ];
 for (const rel of deletedTargets) {
   assert.strictEqual(fs.existsSync(path.resolve(process.cwd(), rel)), false, `Dead file still exists: ${rel}`);

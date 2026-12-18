@@ -5,7 +5,6 @@ import MobileBottomNav from "./components/MobileBottomNav";
 import Home from "./pages/Home";
 import { YoutubeContext, YoutubeProvider } from "./context/YoutubeContext";
 import { User, Library, Clock, Film, Download, History as HistoryIcon, ThumbsUp, Tv } from "lucide-react";
-import "./App.css";
 
 // Code-split heavy route components so initial Home load is ultra-fast
 const VideoDetail = lazy(() => import("./pages/VideoDetail"));
@@ -98,6 +97,7 @@ function AppContent() {
     activePage,
     isSidebarExpanded,
     activeVideo,
+    activeChannel,
     searchQuery,
     isMiniplayerActive,
     backgroundPage,
@@ -111,7 +111,7 @@ function AppContent() {
     } else if (activePage === "search" && searchQuery) {
       document.title = `${searchQuery} - YouTube`;
     } else if (activePage === "channel") {
-      document.title = "Kênh - YouTube";
+      document.title = activeChannel?.name ? `${activeChannel.name} - YouTube` : "Kênh - YouTube";
     } else if (activePage === "history") {
       document.title = "Nhật ký xem - YouTube";
     } else if (activePage === "liked") {
@@ -128,10 +128,12 @@ function AppContent() {
       document.title = "Nội dung tải xuống - YouTube";
     } else if (activePage === "shorts") {
       document.title = "Shorts - YouTube";
+    } else if (activePage === "subscriptions") {
+      document.title = "Kênh đăng ký - YouTube";
     } else {
       document.title = "YouTube";
     }
-  }, [activePage, activeVideo, searchQuery]);
+  }, [activePage, activeVideo, activeChannel, searchQuery]);
 
   // Switch-case based page routing
   const renderPage = () => {

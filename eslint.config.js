@@ -30,7 +30,11 @@ export default defineConfig([
       'react-hooks/purity': 'off',
       'react-hooks/immutability': 'off',
       'preserve-caught-error': 'off',
-      'no-dupe-keys': 'off',
+      'no-dupe-keys': 'error',
+      'no-duplicate-case': 'error',
+      'no-unreachable': 'error',
+      'valid-typeof': 'error',
+      'no-self-assign': 'error',
       'no-useless-assignment': 'off',
       'no-undef': 'off',
     }
