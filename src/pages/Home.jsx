@@ -217,18 +217,20 @@ const Home = () => {
     };
   }, []);
 
-  // Reset page when category changes and fetch fresh data
+  // Reset page when category changes and fetch fresh data only when needed (no flicker on return)
   useEffect(() => {
-    setPage(1);
-    fetchTrending(selectedCategory, 1, false);
-  }, [selectedCategory, fetchTrending]);
+    if (lastFetchedCategory !== selectedCategory || videos.length === 0) {
+      setPage(1);
+      fetchTrending(selectedCategory, 1, false);
+    }
+  }, [selectedCategory, lastFetchedCategory, videos.length, fetchTrending]);
 
   const lastFetchTimeRef = useRef(0);
 
   // Preload next batch of videos with debounce to ensure 60fps smooth scrolling
   const fetchMoreVideos = useCallback(async () => {
     const now = Date.now();
-    if (fetchingRef.current || isLoading || now - lastFetchTimeRef.current < 1200) return;
+    if (fetchingRef.current || isLoading || now - lastFetchTimeRef.current < 900) return;
     lastFetchTimeRef.current = now;
     fetchingRef.current = true;
     if (mountedRef.current) setIsFetchingMore(true);
@@ -246,7 +248,7 @@ const Home = () => {
     }
   }, [page, isLoading, selectedCategory, fetchTrending]);
 
-  // IntersectionObserver for silky-smooth infinite scroll with aggressive 1200px rootMargin
+  // IntersectionObserver for silky-smooth unlimited infinite scroll
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
@@ -257,7 +259,7 @@ const Home = () => {
           fetchMoreVideos();
         }
       },
-      { rootMargin: "0px 0px 400px 0px", threshold: 0 }
+      { rootMargin: "0px 0px 800px 0px", threshold: 0 }
     );
 
     observer.observe(sentinel);
@@ -279,12 +281,9 @@ const Home = () => {
     return false;
   };
 
-  const rawValid = (videos || []).filter(v => v && v.id && !isVideoShort(v));
-  // Guarantee perfect 4-column grid row completion across all categories
-  const safeCount = Math.floor(rawValid.length / 4) * 4;
-  const validVideos = rawValid.slice(0, safeCount >= 12 ? safeCount : (rawValid.length >= 4 ? Math.floor(rawValid.length / 4) * 4 : rawValid.length));
-  const isCategoryLoading = (isLoading && page === 1) || (lastFetchedCategory !== selectedCategory);
-  const showInitialSkeletons = isCategoryLoading || (validVideos.length === 0 && isLoading);
+  const validVideos = (videos || []).filter(v => v && v.id && !isVideoShort(v));
+  const isCategorySwitching = lastFetchedCategory !== null && lastFetchedCategory !== selectedCategory;
+  const showInitialSkeletons = validVideos.length === 0 || (isLoading && isCategorySwitching);
   const showLoadMoreSkeletons = isFetchingMore;
 
   const isAllCategory = selectedCategory === "Tất cả" && homeShorts && homeShorts.length > 0;

@@ -478,7 +478,7 @@ const ShortPlayer = ({ videoId, isActive, isMuted, onMuteToggle, onLikeToggle, t
 };
 
 const Shorts = () => {
-  const { subscriptions, toggleSubscribe, checkAuth, currentUser, activeShortId, setActiveShortId, fetchFromInvidious, isSidebarExpanded, activeInstance, showToast, handleChannelSelect } = useContext(YoutubeContext);
+  const { subscriptions, toggleSubscribe, checkAuth, currentUser, activeShortId, setActiveShortId, fetchFromInvidious, isSidebarExpanded, activeInstance, showToast, handleChannelSelect, homeShorts, activeChannel } = useContext(YoutubeContext);
   const [shortsData, setShortsData] = useState(() => getFallbackShorts(0));
   const [likedShorts, setLikedShorts] = useState([]);
   const [dislikedShorts, setDislikedShorts] = useState([]);
@@ -494,8 +494,59 @@ const Shorts = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const seenVideoIds = useRef(new Set());
+  const hydratedShortIdsRef = useRef(new Set());
   const containerRef = useRef(null);
   const [isMuted, setIsMuted] = useState(true);
+
+  const isPlaceholderChannel = (name = "", avatar = "") => {
+    const n = String(name || "").trim().toLowerCase();
+    return (
+      !n ||
+      n === "kênh shorts" ||
+      n === "kênh youtube" ||
+      n === "youtube creator" ||
+      n === "shorts" ||
+      String(avatar || "").includes("ui-avatars.com")
+    );
+  };
+
+  // Hydrate authentic YouTube metadata (title, real channel, avatar, views, likes) in-place without unmounting iframe
+  const hydrateShortMetadata = useCallback(async (videoId) => {
+    const cleanId = String(videoId || "").replace(/^short_(it_)?/, "").replace(/^shorts-shelf-item-/, "").trim();
+    if (!cleanId || hydratedShortIdsRef.current.has(cleanId)) return;
+    hydratedShortIdsRef.current.add(cleanId);
+    try {
+      const res = await fetch(`/api/youtube-watch?v=${encodeURIComponent(cleanId)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.title) return;
+      const chName = data.channel?.name || "";
+      const chId = data.channel?.id || "";
+      const chAvatar = data.channel?.avatar || "";
+      const realLikes = Number(data.likeCount);
+      setShortsData(prev => prev.map(item => {
+        if ((item.videoId || item.id) !== cleanId) return item;
+        return {
+          ...item,
+          title: data.title || item.title,
+          description: data.description || item.description || data.title,
+          views: data.views || item.views,
+          likes: Number.isFinite(realLikes) && realLikes > 0 ? realLikes : item.likes,
+          channel: {
+            ...item.channel,
+            id: chId || item.channel?.id || "",
+            name: (!isPlaceholderChannel(chName, chAvatar) ? chName : (item.channel?.name || chName)),
+            avatar: (chAvatar && !chAvatar.includes("ui-avatars.com")) ? chAvatar : (item.channel?.avatar || getFallbackAvatar(chName || "Y")),
+            subscribers: data.channel?.subscribers || item.channel?.subscribers || "",
+            isVerified: Boolean(data.channel?.isVerified ?? item.channel?.isVerified),
+            handle: data.channel?.handle || item.channel?.handle || (chName ? getCommentHandle(chName) : "")
+          }
+        };
+      }));
+    } catch (_) {
+      hydratedShortIdsRef.current.delete(cleanId);
+    }
+  }, []);
 
   const toggleLikeShortComment = (commentId) => {
     if (!checkAuth()) return;
@@ -606,36 +657,64 @@ const Shorts = () => {
     }
   }, []);
 
-  // Initial load or handle activeShortId transitions with 0ms instant playback
+  // Initial load or handle activeShortId transitions with instant real metadata hydration
   useEffect(() => {
     if (activeShortId) {
-      const matchFallback = FALLBACK_SHORTS_DATA.find(s => s.videoId === activeShortId);
-      const metrics = getMetricsFromSeed(activeShortId, "650 N");
-      const instantActive = matchFallback || {
-        id: activeShortId,
-        videoId: activeShortId,
-        title: "Video Shorts thịnh hành",
+      const cleanId = String(activeShortId).replace(/^short_(it_)?/, "").replace(/^shorts-shelf-item-/, "").trim();
+      const matchHome = (homeShorts || []).find(s => (s.videoId || s.id) === cleanId);
+      const matchChannel = (activeChannel?.shorts || []).find(s => {
+        const sid = String(s.videoId || s.id || "").replace(/^short_/, "").replace(/^shorts-shelf-item-/, "");
+        return sid === cleanId;
+      });
+      const matchFallback = FALLBACK_SHORTS_DATA.find(s => s.videoId === cleanId);
+
+      const seedTitle = matchHome?.title || matchChannel?.title || matchFallback?.title || "";
+      const seedViews = matchHome?.views || matchChannel?.views || matchFallback?.views || "";
+      const seedChannelName = matchHome?.channel?.name || matchHome?.author || activeChannel?.name || matchFallback?.channel?.name || "";
+      const seedChannelId = matchHome?.channel?.id || activeChannel?.id || matchFallback?.channel?.id || "";
+      const seedChannelAvatar = matchHome?.channel?.avatar || activeChannel?.avatar || matchFallback?.channel?.avatar || getFallbackAvatar(seedChannelName || "Y");
+      const metrics = getMetricsFromSeed(cleanId, seedViews || "100 N");
+
+      const instantActive = {
+        id: cleanId,
+        videoId: cleanId,
+        title: seedTitle,
+        description: seedTitle,
         channel: {
-          id: "channel_" + activeShortId,
-          name: "Kênh Shorts",
-          avatar: getFallbackAvatar("Shorts")
+          id: seedChannelId,
+          name: isPlaceholderChannel(seedChannelName, seedChannelAvatar) ? "" : seedChannelName,
+          avatar: seedChannelAvatar,
+          subscribers: activeChannel?.subscribers || matchFallback?.channel?.subscribers || "",
+          isVerified: Boolean(activeChannel?.isVerified || matchFallback?.channel?.isVerified),
+          handle: matchHome?.channel?.handle || activeChannel?.handle || ""
         },
-        views: "650 N",
-        likes: metrics.likes,
-        commentsCount: metrics.commentsCount,
-        shares: Math.round(metrics.likes * 0.1),
-        comments: generateComments(activeShortId)
+        views: seedViews,
+        likes: matchFallback?.likes || metrics.likes,
+        commentsCount: matchFallback?.commentsCount || metrics.commentsCount,
+        shares: Math.round((matchFallback?.likes || metrics.likes) * 0.1),
+        comments: matchFallback?.comments || generateComments(cleanId)
       };
 
-      seenVideoIds.current.add(activeShortId);
-      setShortsData(prev => [instantActive, ...prev.filter(s => s.videoId !== activeShortId)]);
+      seenVideoIds.current.add(cleanId);
+      setShortsData(prev => [instantActive, ...prev.filter(s => s.videoId !== cleanId)]);
       setCurrentIndex(0);
       setIsLoading(false);
       setActiveShortId(null);
+      hydrateShortMetadata(cleanId);
     } else {
       fetchShorts(true);
     }
-  }, [activeShortId, fetchShorts]);
+  }, [activeShortId, fetchShorts, homeShorts, activeChannel, hydrateShortMetadata, setActiveShortId]);
+
+  // Automatically hydrate active & upcoming Shorts if they have missing/placeholder channel metadata
+  useEffect(() => {
+    const candidates = [shortsData[currentIndex], shortsData[currentIndex + 1]].filter(Boolean);
+    for (const s of candidates) {
+      if (!s.title || isPlaceholderChannel(s.channel?.name, s.channel?.avatar)) {
+        hydrateShortMetadata(s.videoId || s.id);
+      }
+    }
+  }, [currentIndex, shortsData, hydrateShortMetadata]);
 
   // When approaching end, fetch more
   useEffect(() => {
@@ -924,7 +1003,7 @@ const Shorts = () => {
                         });
                       }}
                     >
-                      {getCommentHandle(short.channel.name || short.channel.id)}
+                      {short.channel?.handle || (short.channel?.name ? getCommentHandle(short.channel.name) : "Đang tải...")}
                     </span>
                     <button
                       className={`short-subscribe-btn ${isSubbed ? "subscribed" : ""}`}
@@ -935,11 +1014,11 @@ const Shorts = () => {
                   </div>
                   <h3 className="short-video-title-overlay">{short.title}</h3>
                   <p className="short-video-views-overlay">
-                    {String(short.views || "").replace(/(lượt\s*xem\s*)+/gi, "").trim()} lượt xem
+                    {short.views ? `${String(short.views).replace(/(lượt\s*xem\s*)+/gi, "").trim()} lượt xem` : ""}
                   </p>
-                  <div className="short-audio-pill" title={`${short.channel?.name || "Kênh"} • Âm thanh gốc`}>
+                  <div className="short-audio-pill" title={`${short.channel?.name || "Âm thanh gốc"} • Âm thanh gốc`}>
                     <Music size={13} className="short-audio-icon" />
-                    <span className="short-audio-text">{short.channel?.name || "Kênh"} • Âm thanh gốc</span>
+                    <span className="short-audio-text">{short.channel?.name ? `${short.channel.name} • Âm thanh gốc` : "Âm thanh gốc"}</span>
                   </div>
                 </div>
               </div>

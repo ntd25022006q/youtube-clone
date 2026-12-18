@@ -89,6 +89,16 @@ if (serverUp) {
   const ch2 = await timedFetchJson(`${BASE_URL}/api/youtube-channel?id=UCabsTV34JwALXKGMqHpvUiA`);
   assert.ok(ch2.elapsedMs < 100, `Cached channel response should be < 100ms, got ${ch2.elapsedMs}ms`);
 
+  // Channel videos unlimited continuation endpoint
+  assert.ok(typeof ch1.json?.videosContinuation === "string" && ch1.json.videosContinuation.length > 5, "Channel videosContinuation token missing");
+  const chCont = await timedFetchJson(`${BASE_URL}/api/youtube-channel-videos?continuation=${encodeURIComponent(ch1.json.videosContinuation)}`);
+  assert.strictEqual(chCont.res.status, 200, "Channel continuation API must return 200");
+  assert.ok(Array.isArray(chCont.json?.videos) && chCont.json.videos.length > 0, "Expected continuation channel videos > 0");
+  for (const v of chCont.json.videos) {
+    assert.strictEqual(v?.channel?.name, "VTV24", `Continuation card leaked non-VTV24 name: ${v?.channel?.name}`);
+    assert.ok(!String(v?.channel?.avatar || "").includes("ui-avatars.com"), "Continuation card leaked ui-avatars.com");
+  }
+
   // Search endpoint (cold/first + cached)
   const s1 = await timedFetchJson(`${BASE_URL}/api/youtube-search?q=vtv24`);
   assert.strictEqual(s1.res.status, 200, "Search API must return 200");
@@ -121,6 +131,8 @@ if (serverUp) {
     channelFirstMs: ch1.elapsedMs,
     channelCachedMs: ch2.elapsedMs,
     channelVideosVerified: ch1.json.videos.length,
+    channelContinuationMs: chCont.elapsedMs,
+    channelContinuationVideos: chCont.json.videos.length,
     searchFirstMs: s1.elapsedMs,
     searchCachedMs: s2.elapsedMs,
     commentsMs: c1.elapsedMs,

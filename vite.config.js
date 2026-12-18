@@ -3,6 +3,7 @@ import {
   searchInnerTube, 
   getWatchInnerTube, 
   getChannelInnerTube, 
+  getChannelVideosContinuation,
   getCommentsInnerTube,
   getSuggestionsInnerTube,
   searchWithYoutubei,
@@ -32,6 +33,24 @@ function attachApiMiddlewares(server) {
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         return res.end(JSON.stringify({ success: false, suggestions: [], error: err.message }));
+      }
+    });
+
+    // Direct youtubei channel videos continuation endpoint (unlimited fast scrolling)
+    server.middlewares.use('/api/youtube-channel-videos', async (req, res) => {
+      try {
+        const parsedUrl = new URL(req.url, 'http://localhost');
+        const continuation = (parsedUrl.searchParams.get('continuation') || '').trim();
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (!continuation) {
+          return res.end(JSON.stringify({ success: true, videos: [], continuation: null }));
+        }
+        const data = await getChannelVideosContinuation(continuation);
+        return res.end(JSON.stringify(data));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.end(JSON.stringify({ success: false, videos: [], continuation: null, error: err.message }));
       }
     });
 

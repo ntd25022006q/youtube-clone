@@ -190,7 +190,7 @@ function AppContent() {
           </SignInGate>
         );
       case "watch":
-        return <VideoDetail key={activeVideo?.id || 'watch'} />;
+        return null;
       case "home":
       default:
         return <Home />;
@@ -260,14 +260,14 @@ function AppContent() {
           </Suspense>
         </main>
       </div>
-      {activeVideo && isMiniplayerActive && (
-        <div 
-          className="global-watch-overlay mini-mode"
-          style={miniPos.x !== null ? { left: `${miniPos.x}px`, top: `${miniPos.y}px`, right: 'auto', bottom: 'auto' } : {}}
-          onPointerDown={handleMiniDragStart}
+      {activeVideo && (activePage === "watch" || isMiniplayerActive) && (
+        <div
+          className={`global-watch-overlay ${isMiniplayerActive ? "mini-mode" : "full-mode"}`}
+          style={isMiniplayerActive && miniPos.x !== null ? { left: `${miniPos.x}px`, top: `${miniPos.y}px`, right: 'auto', bottom: 'auto' } : {}}
+          onPointerDown={isMiniplayerActive ? handleMiniDragStart : undefined}
         >
-          <Suspense fallback={null}>
-            <VideoDetail key={`mini_${activeVideo.id}`} />
+          <Suspense fallback={<div style={{ minHeight: isMiniplayerActive ? 0 : "60vh" }} />}>
+            <VideoDetail key={activeVideo.id} />
           </Suspense>
         </div>
       )}

@@ -3750,10 +3750,12 @@
   height: calc(100vh - 56px) !important;
   background-color: #0f0f0f !important;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 24px;
   border-radius: 0 !important;
   box-shadow: none !important;
   transform: none !important;
+  z-index: 950 !important;
 }
 
 .global-watch-overlay.mini-mode {
@@ -5543,6 +5545,10 @@
   .action-pill-btn,
   .like-dislike-pill {
     flex-shrink: 0;
+  }
+
+  .global-watch-overlay.full-mode {
+    padding: 0 0 72px 0 !important;
   }
 
   /* Miniplayer docked neatly above bottom mobile navigation bar */

@@ -228,6 +228,9 @@ const Channel = () => {
     subscriptions,
     toggleSubscribe,
     isChannelLoading,
+    hasMoreChannelVideos,
+    isLoadingMoreChannelVideos,
+    fetchMoreChannelVideos,
     handleVideoSelect,
     handlePlaylistSelect
   } = useContext(YoutubeContext);
@@ -243,6 +246,24 @@ const Channel = () => {
   const [postLikes, setPostLikes] = useState({});
   const [postDislikes, setPostDislikes] = useState({});
   const [expandedComments, setExpandedComments] = useState({});
+  const channelVideosSentinelRef = useRef(null);
+
+  // Automatic unlimited scroll continuation for Channel Videos tab
+  useEffect(() => {
+    if (activeTab !== "Videos" || !hasMoreChannelVideos) return;
+    const sentinel = channelVideosSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMoreChannelVideos && !isLoadingMoreChannelVideos && !isChannelLoading) {
+          fetchMoreChannelVideos();
+        }
+      },
+      { rootMargin: "0px 0px 600px 0px", threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [activeTab, hasMoreChannelVideos, isLoadingMoreChannelVideos, isChannelLoading, fetchMoreChannelVideos]);
   const [userComments, setUserComments] = useState({});
   const [commentInput, setCommentInput] = useState({});
   const [shareToast, setShareToast] = useState(false);
@@ -503,8 +524,8 @@ const Channel = () => {
           background: (activeChannel.banner || getAuthenticBanner(activeChannel.id, activeChannel.name))
             ? `url(${activeChannel.banner || getAuthenticBanner(activeChannel.id, activeChannel.name)}) center/cover no-repeat`
             : "linear-gradient(135deg, #1f1f1f, #2d2d2d)",
-          opacity: isChannelLoading ? 0.7 : 1,
-          transition: "opacity 0.3s ease"
+          opacity: 1,
+          transition: "opacity 0.2s ease"
         }}
       >
         <div className="banner-overlay" style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.15)" }}></div>
@@ -1089,6 +1110,13 @@ const Channel = () => {
                 Array.from({ length: 8 }).map((_, idx) => <VideoSkeleton key={idx} />)
               )}
             </div>
+            {hasMoreChannelVideos && (
+              <div ref={channelVideosSentinelRef} style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "24px 0", minHeight: "48px" }}>
+                {isLoadingMoreChannelVideos && (
+                  <div className="spinner" style={{ width: "28px", height: "28px", border: "3px solid rgba(255, 255, 255, 0.2)", borderTopColor: "#ff0000", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+                )}
+              </div>
+            )}
           </div>
         )}
 

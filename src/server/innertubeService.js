@@ -1336,40 +1336,21 @@ export async function getChannelInnerTube(handleOrId) {
     name: meta.title || '',
     avatar
   };
-  const videos = [];
+  let videos = [];
+  let videosContinuation = null;
   try {
     const vids = vidsRes.status === 'fulfilled' ? vidsRes.value : null;
     if (vids) {
-      const collectVids = (list) => {
-        for (const v of list || []) {
-          if (v.type === 'LockupView') {
-            const parsed = parseLockupItem(v, fallbackChannelObj);
-            if (parsed) {
-              if (!parsed.channel?.name || parsed.channel.name === 'YouTube Creator' || parsed.channel.name === 'Kênh YouTube') {
-                parsed.channel = { ...parsed.channel, id: browseId, name: meta.title || 'Kênh YouTube', avatar, isVerified: true };
-              }
-              videos.push(parsed);
-            }
-          } else if (v.id) {
-            videos.push({
-              id: v.id,
-              title: v.title?.text || v.title || '',
-              thumbnailUrl: v.thumbnails?.[0]?.url || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
-              duration: v.duration?.text || '3:30',
-              views: sanitizeViewsVi(v.view_count?.text || v.short_view_count?.text, v.id),
-              uploadedAt: sanitizeTimeVi(v.published?.text, v.id),
-              channel: {
-                id: browseId,
-                name: meta.title || '',
-                avatar,
-                isVerified: true
-              }
-            });
-          }
-        }
-      };
-
-      collectVids(vids.videos);
+      videos = extractChannelVideosFromFeed(vids.videos, fallbackChannelObj, meta.title || '', browseId, avatar);
+      if (vids.has_continuation && typeof vids.getContinuation === 'function') {
+        videosContinuation = storeChannelVideoFeed({
+          feed: vids,
+          fallbackChannel: fallbackChannelObj,
+          metaTitle: meta.title || '',
+          browseId,
+          avatar,
+        });
+      }
     }
   } catch (ve) {
     console.warn('Channel videos fetch error:', ve.message);
@@ -1926,6 +1907,7 @@ export async function getChannelInnerTube(handleOrId) {
     description: channelObj.description,
     tabFlags,
     videos,
+    videosContinuation,
     shorts,
     streams,
     releases,
@@ -1946,6 +1928,86 @@ export async function getChannelInnerTube(handleOrId) {
     const ytFallback = await getChannelWithYoutubei(handleOrId);
     if (ytFallback) return ytFallback;
     throw err;
+  }
+}
+
+const activeChannelVideoFeeds = new Map();
+const CHANNEL_FEED_CACHE_TTL = 15 * 60 * 1000;
+const MAX_CHANNEL_VIDEO_FEEDS = 60;
+
+function extractChannelVideosFromFeed(list, fallbackChannelObj, metaTitle, browseId, avatar) {
+  const out = [];
+  for (const v of list || []) {
+    if (v.type === 'LockupView') {
+      const parsed = parseLockupItem(v, fallbackChannelObj);
+      if (parsed) {
+        if (!parsed.channel?.name || parsed.channel.name === 'YouTube Creator' || parsed.channel.name === 'Kênh YouTube') {
+          parsed.channel = { ...parsed.channel, id: browseId, name: metaTitle || 'Kênh YouTube', avatar, isVerified: true };
+        }
+        out.push(parsed);
+      }
+    } else if (v.id) {
+      out.push({
+        id: v.id,
+        title: v.title?.text || v.title || '',
+        thumbnailUrl: v.thumbnails?.[0]?.url || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
+        duration: v.duration?.text || '3:30',
+        views: sanitizeViewsVi(v.view_count?.text || v.short_view_count?.text, v.id),
+        uploadedAt: sanitizeTimeVi(v.published?.text, v.id),
+        channel: {
+          id: browseId,
+          name: metaTitle || '',
+          avatar,
+          isVerified: true
+        }
+      });
+    }
+  }
+  return out;
+}
+
+function storeChannelVideoFeed(entry) {
+  const token = `chvid_${entry.browseId || 'ch'}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  if (activeChannelVideoFeeds.size >= MAX_CHANNEL_VIDEO_FEEDS) {
+    const oldestKey = activeChannelVideoFeeds.keys().next().value;
+    if (oldestKey !== undefined) activeChannelVideoFeeds.delete(oldestKey);
+  }
+  activeChannelVideoFeeds.set(token, { ...entry, ts: Date.now() });
+  return token;
+}
+
+export async function getChannelVideosContinuation(continuationKey) {
+  const key = String(continuationKey || '').trim();
+  if (!key) return { success: true, videos: [], continuation: null };
+  const entry = activeChannelVideoFeeds.get(key);
+  if (!entry || Date.now() - entry.ts > CHANNEL_FEED_CACHE_TTL) {
+    if (entry) activeChannelVideoFeeds.delete(key);
+    return { success: true, videos: [], continuation: null };
+  }
+  try {
+    const nextFeed = await withTimeout(entry.feed.getContinuation(), 4500, null);
+    if (!nextFeed) return { success: true, videos: [], continuation: null };
+    const extracted = extractChannelVideosFromFeed(
+      nextFeed.videos,
+      entry.fallbackChannel,
+      entry.metaTitle,
+      entry.browseId,
+      entry.avatar
+    );
+    let nextContinuation = null;
+    if (nextFeed.has_continuation && typeof nextFeed.getContinuation === 'function') {
+      nextContinuation = storeChannelVideoFeed({
+        feed: nextFeed,
+        fallbackChannel: entry.fallbackChannel,
+        metaTitle: entry.metaTitle,
+        browseId: entry.browseId,
+        avatar: entry.avatar,
+      });
+    }
+    return { success: true, videos: extracted, continuation: nextContinuation };
+  } catch (err) {
+    console.warn('getChannelVideosContinuation error:', err.message);
+    return { success: false, videos: [], continuation: null, error: err.message };
   }
 }
 

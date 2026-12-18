@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect, useRef, useCallback } from "
 import { mockVideos } from "../data/mockData";
 import { globalTranspositionTable, globalEloEngine } from "../utils/chessAlgorithms";
 import { globalYouTubeEngine } from "../utils/youtubeRecommendation";
+import { rustDedupeIds } from "../utils/rustWasmBridge";
 
 export const restoreVietnameseTitle = (rawTitle = "", author = "", videoId = "") => {
   if (!rawTitle) return "Video Việt Nam mới nhất";
@@ -1462,6 +1463,7 @@ export const YoutubeProvider = ({ children }) => {
   const [relatedSearchPage, setRelatedSearchPage] = useState(1);
   const [homeShorts, setHomeShorts] = useState(DEFAULT_HOME_SHORTS);
   const [hasMoreChannelVideos, setHasMoreChannelVideos] = useState(true);
+  const [isLoadingMoreChannelVideos, setIsLoadingMoreChannelVideos] = useState(false);
   // activeQueries is now handled via a ref to prevent unnecessary re-renders
 
   const pushHistoryState = (page, video = null, channel = null, query = "") => {
@@ -2489,10 +2491,19 @@ export const YoutubeProvider = ({ children }) => {
         
         results = await Promise.all(queriesToFetch.map(fetchSingleQuery));
       } else {
-        // Scroll append: fetch page 'page' of the active queries
+        // Unlimited scroll append: rotate deterministically across queries + Vietnamese discovery modifiers
         const queriesList = activeQueriesRef.current.length > 0 ? activeQueriesRef.current : queryOptions;
-        const shuffled = [...queriesList].sort(() => Math.random() - 0.5);
-        const queriesToFetch = shuffled.slice(0, 4).map(q => ({ q, pageNum: page }));
+        const allPool = [...new Set([...queriesList, ...queryOptions, ...(queries["Tất cả"] || [])])].filter(Boolean);
+        const scrollModifiers = ["", "mới nhất", "hay nhất", "2026", "tổng hợp", "full", "triệu view", "viral", "hot nhất", "tập mới", "official"];
+        const startIdx = ((page - 2) * 3) % Math.max(1, allPool.length);
+        const picked = [];
+        for (let i = 0; i < 3; i++) {
+          const baseQ = allPool[(startIdx + i) % allPool.length];
+          const mod = scrollModifiers[(page + i) % scrollModifiers.length];
+          const q = mod && !baseQ.toLowerCase().includes(mod) ? `${baseQ} ${mod}` : baseQ;
+          picked.push({ q, pageNum: page });
+        }
+        const queriesToFetch = picked;
         
         const fetchSingleQuery = async (item) => {
           try {
@@ -2632,10 +2643,11 @@ export const YoutubeProvider = ({ children }) => {
       if (append) {
         setVideos(prev => {
           const existingIds = new Set(prev.map(v => v.id));
-          const uniqueNew = finalVideos.filter(v => !existingIds.has(v.id));
-          const combined = [...prev, ...uniqueNew];
-          const cleanLen = Math.floor(combined.length / 4) * 4;
-          return combined.slice(0, cleanLen);
+          const candidateNew = finalVideos.filter(v => v && v.id && !existingIds.has(v.id));
+          if (candidateNew.length === 0) return prev;
+          const uniqueIdSet = new Set(rustDedupeIds(candidateNew.map(v => v.id)));
+          const uniqueNew = candidateNew.filter(v => uniqueIdSet.has(v.id));
+          return uniqueNew.length > 0 ? [...prev, ...uniqueNew] : prev;
         });
       } else {
         setVideos(finalVideos);
@@ -3613,7 +3625,8 @@ export const YoutubeProvider = ({ children }) => {
             };
 
             setActiveChannel(fullChannelObj);
-            setHasMoreChannelVideos(false);
+            setChannelContinuation(itData.videosContinuation || null);
+            setHasMoreChannelVideos(Boolean(itData.videosContinuation));
             setIsChannelLoading(false);
 
             if (parsedVideos.length > 0) {
@@ -3929,11 +3942,29 @@ export const YoutubeProvider = ({ children }) => {
   }, []);
 
   const fetchMoreChannelVideos = useCallback(async () => {
-    if (!activeChannel || isChannelLoading || !hasMoreChannelVideos) return;
+    if (!activeChannel || isChannelLoading || isLoadingMoreChannelVideos || !hasMoreChannelVideos) return;
+    setIsLoadingMoreChannelVideos(true);
     try {
       let mapped = [];
-      if (channelContinuation) {
-        // Use continuation token from previous page
+      if (channelContinuation && String(channelContinuation).startsWith("chvid_")) {
+        // Primary fast path: youtubei.js continuation endpoint
+        const res = await fetch(`/api/youtube-channel-videos?continuation=${encodeURIComponent(channelContinuation)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.videos) && data.videos.length > 0) {
+            mapped = data.videos;
+            setChannelContinuation(data.continuation || null);
+            setHasMoreChannelVideos(Boolean(data.continuation));
+          } else {
+            setChannelContinuation(null);
+            setHasMoreChannelVideos(false);
+          }
+        } else {
+          setChannelContinuation(null);
+          setHasMoreChannelVideos(false);
+        }
+      } else if (channelContinuation) {
+        // Fallback Invidious continuation token
         const { data, instance } = await fetchFromInvidious(
           `/api/v1/channels/${activeChannel.id}/videos?continuation=${encodeURIComponent(channelContinuation)}`,
           (res) => res && Array.isArray(res.videos) && res.videos.length > 0
@@ -3947,7 +3978,7 @@ export const YoutubeProvider = ({ children }) => {
           setHasMoreChannelVideos(false);
         }
       } else {
-        // Try search API as fallback to get more videos, incrementing search page index
+        // Fallback search API pagination
         const existingIds = new Set((activeChannel.videos || []).map(v => v.id));
         const nextPage = channelSearchPage + 1;
         const chHandle = activeChannel.handle || `@${(activeChannel.name || "").toLowerCase().replace(/\s+/g, "")}`;
@@ -3968,19 +3999,23 @@ export const YoutubeProvider = ({ children }) => {
       }
 
       if (mapped.length > 0) {
-        setActiveChannel(prev => ({
-          ...prev,
-          videos: [...(prev.videos || []), ...mapped]
-        }));
-        setVideos(prev => {
-          const existingIds = new Set(prev.map(v => v.id));
-          return [...prev, ...mapped.filter(v => !existingIds.has(v.id))];
+        setActiveChannel(prev => {
+          if (!prev) return prev;
+          const prevVideos = prev.videos || [];
+          const existingIds = new Set(prevVideos.map(v => v.id));
+          const candidateNew = mapped.filter(v => v && v.id && !existingIds.has(v.id));
+          if (candidateNew.length === 0) return prev;
+          const uniqueIdSet = new Set(rustDedupeIds(candidateNew.map(v => v.id)));
+          const uniqueNew = candidateNew.filter(v => uniqueIdSet.has(v.id));
+          return uniqueNew.length > 0 ? { ...prev, videos: [...prevVideos, ...uniqueNew] } : prev;
         });
       }
     } catch (e) {
       console.warn("Failed to fetch more channel videos", e);
+    } finally {
+      setIsLoadingMoreChannelVideos(false);
     }
-  }, [activeChannel, isChannelLoading, hasMoreChannelVideos, channelContinuation, fetchFromInvidious, channelSearchPage]);
+  }, [activeChannel, isChannelLoading, isLoadingMoreChannelVideos, hasMoreChannelVideos, channelContinuation, fetchFromInvidious, channelSearchPage]);
 
   // Fetch more comments using continuation token or dynamic expansion
   const fetchMoreComments = useCallback(async (videoId, continuation) => {
@@ -4368,7 +4403,9 @@ export const YoutubeProvider = ({ children }) => {
       setActiveChannel(null);
       setSearchQuery("");
       setSelectedCategory("Tất cả");
-      fetchTrending("Tất cả");
+      if (videos.length === 0 || lastFetchedCategory !== "Tất cả") {
+        fetchTrending("Tất cả");
+      }
     } else if (pageName !== "watch") {
       if (!isMiniplayerActive && !activeVideo) {
         setActiveVideo(null);
@@ -4381,7 +4418,6 @@ export const YoutubeProvider = ({ children }) => {
 
   const handleCategorySelect = (category) => {
     setSelectedCategory(category);
-    fetchTrending(category, 1, false);
   };
 
   const checkAuth = () => {
@@ -4822,6 +4858,7 @@ export const YoutubeProvider = ({ children }) => {
         isDownloaded,
         channelContinuation,
         hasMoreChannelVideos,
+        isLoadingMoreChannelVideos,
         fetchMoreChannelVideos,
         fetchMoreComments,
         FALLBACK_INSTANCES,
