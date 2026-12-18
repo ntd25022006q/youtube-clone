@@ -4,6 +4,7 @@ import {
   getWatchInnerTube, 
   getChannelInnerTube, 
   getCommentsInnerTube,
+  getSuggestionsInnerTube,
   searchWithYoutubei,
   getVideoWithYoutubei,
   getChannelWithYoutubei
@@ -12,12 +13,28 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import https from 'https'
 
-// Fast video downloader and channel avatar resolver plugin
-const apiMiddlewaresPlugin = () => ({
-  name: 'api-middlewares',
-  configureServer(server) {
-    // Pre-warm youtubei.js InnerTube singleton immediately at dev server startup
+function attachApiMiddlewares(server) {
+    // Pre-warm youtubei.js InnerTube singleton immediately at dev/preview server startup
     getInnertube().catch(() => {});
+
+    // Realtime YouTube autocomplete suggestions (youtubei.js)
+    server.middlewares.use('/api/youtube-suggest', async (req, res) => {
+      try {
+        const parsedUrl = new URL(req.url, 'http://localhost');
+        const q = (parsedUrl.searchParams.get('q') || '').trim();
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (!q) {
+          return res.end(JSON.stringify({ success: true, suggestions: [] }));
+        }
+        const suggestions = await getSuggestionsInnerTube(q);
+        return res.end(JSON.stringify({ success: true, suggestions }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.end(JSON.stringify({ success: false, suggestions: [], error: err.message }));
+      }
+    });
+
     // Direct youtubei search endpoint (using 'youtubei' library)
     server.middlewares.use('/api/youtubei/search', async (req, res) => {
       try {
@@ -757,7 +774,10 @@ const apiMiddlewaresPlugin = () => ({
           recommendedVideos: recommendations
         };
 
-        ytWatchCache.set(cacheKey, result);
+        ytWatchCache.set(cacheKey, { data: result, ts: Date.now() });
+        if (ytWatchCache.size > YT_WATCH_CACHE_MAX) {
+          ytWatchCache.delete(ytWatchCache.keys().next().value);
+        }
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify(result));
       } catch (err) {
@@ -1166,12 +1186,29 @@ const apiMiddlewaresPlugin = () => ({
         res.end(JSON.stringify({ success: false, error: err.message }));
       }
     });
+}
+
+// Fast video downloader and channel avatar resolver plugin (dev + preview parity)
+const apiMiddlewaresPlugin = () => ({
+  name: 'api-middlewares',
+  configureServer(server) {
+    attachApiMiddlewares(server);
+  },
+  configurePreviewServer(server) {
+    attachApiMiddlewares(server);
   }
 });
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), apiMiddlewaresPlugin()],
+  preview: {
+    headers: {
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    }
+  },
   server: {
     headers: {
       'X-Content-Type-Options': 'nosniff',

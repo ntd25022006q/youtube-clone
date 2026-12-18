@@ -287,6 +287,7 @@ const VideoDetail = () => {
   const [likedCommentsList, setLikedCommentsList] = useState([]);
   const [dislikedCommentsList, setDislikedCommentsList] = useState([]);
   const [sleepTimer, setSleepTimer] = useState(null);
+  const [hoverProgress, setHoverProgress] = useState(null);
 
   // YouTube player states
   const [player, setPlayer] = useState(null);
@@ -680,6 +681,23 @@ const getPlayableVideoId = (rawId = '', item = null) => {
     const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     seekToTime(pct * duration);
   };
+
+  const handleProgressMouseMove = (e) => {
+    if (!duration || duration <= 0) {
+      setHoverProgress(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1)));
+    setHoverProgress({
+      pct: pct * 100,
+      time: pct * duration,
+    });
+  };
+
+  const handleProgressMouseLeave = () => {
+    setHoverProgress(null);
+  };
   const playNextVideo = () => {
     if (activePlaylist && activePlaylist.items && activePlaylist.items.length > 0) {
       playNextPlaylistItem();
@@ -899,7 +917,24 @@ const getPlayableVideoId = (rawId = '', item = null) => {
                 console.warn("Autoplay block detected:", playErr);
               }
               e.target.setVolume(volume);
-              if (lastPlaybackTime > 0) {
+              const urlT = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('t') : null;
+              let explicitStartSeconds = 0;
+              if (urlT) {
+                if (/^\d+s?$/i.test(urlT)) {
+                  explicitStartSeconds = parseInt(urlT, 10);
+                } else {
+                  const hMatch = urlT.match(/(\d+)h/i);
+                  const mMatch = urlT.match(/(\d+)m/i);
+                  const sMatch = urlT.match(/(\d+)s/i);
+                  explicitStartSeconds =
+                    (hMatch ? parseInt(hMatch[1], 10) * 3600 : 0) +
+                    (mMatch ? parseInt(mMatch[1], 10) * 60 : 0) +
+                    (sMatch ? parseInt(sMatch[1], 10) : 0);
+                }
+              }
+              if (explicitStartSeconds > 0) {
+                e.target.seekTo(explicitStartSeconds, true);
+              } else if (lastPlaybackTime > 0) {
                 e.target.seekTo(lastPlaybackTime, true);
                 setLastPlaybackTime(0); // reset once consumed
               } else {
@@ -1545,12 +1580,22 @@ const getPlayableVideoId = (rawId = '', item = null) => {
                     </div>
                   )}
 
-                  {/* Progress bar with dragging and precision seeking */}
+                  {/* Progress bar with dragging, precision seeking, and hover timestamp tooltip */}
                   <div
                     ref={progressBarRef}
                     className="custom-progress-bar-wrapper"
                     onMouseDown={handleProgressMouseDown}
+                    onMouseMove={handleProgressMouseMove}
+                    onMouseLeave={handleProgressMouseLeave}
                   >
+                    {hoverProgress && (
+                      <div
+                        className="custom-progress-hover-tooltip"
+                        style={{ left: `${hoverProgress.pct}%` }}
+                      >
+                        {formatTime(hoverProgress.time)}
+                      </div>
+                    )}
                     <div className="custom-progress-bar-fill" style={{ width: `${(currentTime / (duration || 1)) * 100}%` }} />
                     <div className="custom-progress-bar-handle" style={{ left: `${(currentTime / (duration || 1)) * 100}%` }} />
                   </div>
@@ -2387,7 +2432,7 @@ const getPlayableVideoId = (rawId = '', item = null) => {
         </div>
       </div>
 
-      {showShareModal && <ShareModal video={currentVideoState} onClose={() => setShowShareModal(false)} />}
+      {showShareModal && <ShareModal video={currentVideoState} currentTime={currentTime} onClose={() => setShowShareModal(false)} />}
       {showPlaylistModal && <PlaylistModal video={currentVideoState} onClose={() => setShowPlaylistModal(false)} />}
       {showReportModal && <ReportModal video={currentVideoState} onClose={() => setShowReportModal(false)} />}
       {showShortcutsModal && <KeyboardShortcutsModal onClose={() => setShowShortcutsModal(false)} />}

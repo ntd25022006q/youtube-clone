@@ -1948,3 +1948,69 @@ export async function getChannelInnerTube(handleOrId) {
     throw err;
   }
 }
+
+const suggestMemoryCache = new Map();
+const SUGGEST_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const MAX_SUGGEST_CACHE = 200;
+
+export async function getSuggestionsInnerTube(query) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+
+  const cacheKey = trimmed.toLowerCase();
+  const cached = suggestMemoryCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < SUGGEST_CACHE_TTL) {
+    return cached.data;
+  }
+
+  try {
+    let normalized = [];
+
+    // 1. Official YouTube UTF-8 suggest endpoint (preserves full Vietnamese diacritics without \uFFFD)
+    try {
+      const suggestUrl = `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&hl=vi&gl=vn&ie=utf-8&oe=utf-8&q=${encodeURIComponent(trimmed)}`;
+      const res = await withTimeout(
+        fetch(suggestUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }),
+        2000,
+        null
+      );
+      if (res && res.ok) {
+        const text = await res.text();
+        const match = text.match(/window\.google\.ac\.h\(([\s\S]*)\)/);
+        if (match && match[1]) {
+          const parsed = JSON.parse(match[1]);
+          if (Array.isArray(parsed?.[1])) {
+            normalized = parsed[1]
+              .map((item) => (Array.isArray(item) ? item[0] : item))
+              .map((t) => String(t || '').trim())
+              .filter((t) => t && !t.includes('\uFFFD'))
+              .slice(0, 10);
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to youtubei.js getSearchSuggestions
+    if (normalized.length === 0) {
+      const yt = await getInnertube();
+      const rawList = await withTimeout(yt.getSearchSuggestions(trimmed), 2500, []);
+      normalized = Array.isArray(rawList)
+        ? rawList
+            .map((item) => (typeof item === 'string' ? item : item?.text || ''))
+            .map((text) => text.trim())
+            .filter((t) => t && !t.includes('\uFFFD'))
+            .slice(0, 10)
+        : [];
+    }
+
+    if (suggestMemoryCache.size >= MAX_SUGGEST_CACHE) {
+      const oldestKey = suggestMemoryCache.keys().next().value;
+      if (oldestKey !== undefined) suggestMemoryCache.delete(oldestKey);
+    }
+    suggestMemoryCache.set(cacheKey, { data: normalized, timestamp: Date.now() });
+    return normalized;
+  } catch (err) {
+    console.warn('getSuggestionsInnerTube error:', err.message);
+    return [];
+  }
+}

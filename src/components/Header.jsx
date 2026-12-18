@@ -13,7 +13,6 @@ const Header = () => {
     navigateTo,
     videos,
     notifications,
-    activeInstance,
     currentUser,
     logout,
     showLoginModal,
@@ -43,75 +42,59 @@ const Header = () => {
     setUnreadNotifications(Array.isArray(notifications) ? notifications.length : 0);
   }, [notifications]);
 
-  // Generate suggestions based on input (live API with debounce)
+  // Generate suggestions based on input (realtime youtubei.js API with debounce + abort)
   useEffect(() => {
-    if (!inputVal.trim()) {
+    const trimmedInput = inputVal.trim();
+    if (!trimmedInput) {
       setSuggestions([]);
       return;
     }
 
+    const controller = new AbortController();
     const delayDebounce = setTimeout(async () => {
       try {
-        // 1. Direct YouTube suggestions proxy
-        const ytRes = await fetch(`/yt-suggest?client=youtube&ds=yt&hl=vi&gl=VN&q=${encodeURIComponent(inputVal)}`);
-        if (ytRes.ok) {
-          const text = await ytRes.text();
-          const match = text.match(/window\.google\.ac\.h\((.*)\)/);
-          if (match && match[1]) {
-            const data = JSON.parse(match[1]);
-            if (Array.isArray(data[1]) && data[1].length > 0) {
-              const liveSuggestions = data[1].map(item => Array.isArray(item) ? item[0] : item).filter(Boolean);
-              if (liveSuggestions.length > 0) {
-                setSuggestions(liveSuggestions.slice(0, 10));
-                return;
-              }
-            }
-          }
-        }
-      } catch (e) {}
-
-      try {
-        // 2. Invidious suggestions fallback
-        const base = activeInstance || "";
-        const response = await fetch(
-          `${base}/api/v1/search/suggestions?q=${encodeURIComponent(inputVal)}`
+        const res = await fetch(
+          `/api/youtube-suggest?q=${encodeURIComponent(trimmedInput)}`,
+          { signal: controller.signal }
         );
-        if (response.ok) {
-          const resData = await response.json();
-          if (resData && resData.suggestions && resData.suggestions.length > 0) {
+        if (res.ok) {
+          const resData = await res.json();
+          if (Array.isArray(resData?.suggestions) && resData.suggestions.length > 0) {
             setSuggestions(resData.suggestions.slice(0, 10));
             return;
           }
         }
       } catch (err) {
-        console.warn("Live suggestions failed, fallback to local indexing:", err);
+        if (err?.name === 'AbortError') return;
       }
 
       // Offline fallback: filter from loaded videos
-      const q = inputVal.toLowerCase();
+      const q = trimmedInput.toLowerCase();
       const filtered = videos
         .filter((video) => video.title.toLowerCase().includes(q))
         .map((video) => video.title)
         .slice(0, 5);
 
-      // Add some static popular Vietnamese suggestions based on common patterns
       const staticSuggestions = [];
       if (filtered.length < 5) {
         const patterns = [
-          `${inputVal} mới nhất`,
-          `${inputVal} hay nhất`,
-          `${inputVal} 2026`,
-          `${inputVal} full`,
-          `${inputVal} tập 1`,
+          `${trimmedInput} mới nhất`,
+          `${trimmedInput} hay nhất`,
+          `${trimmedInput} 2026`,
+          `${trimmedInput} full`,
+          `${trimmedInput} tập 1`,
         ];
         staticSuggestions.push(...patterns.slice(0, 5 - filtered.length));
       }
 
       setSuggestions([...filtered, ...staticSuggestions].slice(0, 8));
-    }, 300);
+    }, 220);
 
-    return () => clearTimeout(delayDebounce);
-  }, [inputVal, videos, activeInstance]);
+    return () => {
+      clearTimeout(delayDebounce);
+      controller.abort();
+    };
+  }, [inputVal, videos]);
 
   // Click outside handlers
   useEffect(() => {

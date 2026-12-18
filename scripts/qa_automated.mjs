@@ -102,6 +102,18 @@ if (serverUp) {
   assert.strictEqual(c1.res.status, 200, "Comments API must return 200");
   assert.strictEqual(c1.json?.success, true, "Comments API must report success: true");
 
+  // Search suggestions endpoint (youtubei.js realtime + cache)
+  const sg1 = await timedFetchJson(`${BASE_URL}/api/youtube-suggest?q=vtv24`);
+  assert.strictEqual(sg1.res.status, 200, "Suggest API must return 200");
+  assert.ok(Array.isArray(sg1.json?.suggestions) && sg1.json.suggestions.length >= 3, "Expected >= 3 live YouTube suggestions");
+  assert.ok(
+    sg1.json.suggestions.every((s) => !String(s).includes("\uFFFD")),
+    `Suggestions contained broken UTF-8 replacement chars: ${JSON.stringify(sg1.json.suggestions)}`
+  );
+
+  const sg2 = await timedFetchJson(`${BASE_URL}/api/youtube-suggest?q=vtv24`);
+  assert.ok(sg2.elapsedMs < 100, `Cached suggest response should be < 100ms, got ${sg2.elapsedMs}ms`);
+
   console.log(JSON.stringify({
     status: "QA_ALL_PASSED",
     watchFirstMs: w1.elapsedMs,
@@ -112,5 +124,8 @@ if (serverUp) {
     searchFirstMs: s1.elapsedMs,
     searchCachedMs: s2.elapsedMs,
     commentsMs: c1.elapsedMs,
+    suggestFirstMs: sg1.elapsedMs,
+    suggestCachedMs: sg2.elapsedMs,
+    suggestCount: sg1.json.suggestions.length,
   }, null, 2));
 }

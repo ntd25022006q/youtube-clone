@@ -3,13 +3,41 @@ import { X, Copy, Check, Mic, Film, ChevronDown } from "lucide-react";
 import { YoutubeContext, getFallbackAvatar } from "../context/YoutubeContext";
 import "./components.css";
 
+function useEscapeToClose(onClose) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+}
+
+function formatShareTimestamp(secs) {
+  const total = Math.max(0, Math.floor(secs || 0));
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const rem = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+  return `${mins}:${String(rem).padStart(2, "0")}`;
+}
+
 /* ==========================================================================
    SHARE MODAL
    ========================================================================== */
-export const ShareModal = ({ video, onClose }) => {
+export const ShareModal = ({ video, currentTime = 0, onClose }) => {
   const [copied, setCopied] = useState(false);
+  const [includeTimestamp, setIncludeTimestamp] = useState(false);
+  useEscapeToClose(onClose);
+
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
-  const videoUrl = `${origin}/watch?v=${video.id}`;
+  const startSeconds = Math.max(0, Math.floor(currentTime || 0));
+  const videoUrl = `${origin}/watch?v=${video.id}${includeTimestamp ? `&t=${startSeconds}s` : ''}`;
 
   const handleCopy = async () => {
     let success = false;
@@ -83,6 +111,26 @@ export const ShareModal = ({ video, onClose }) => {
               <span>{copied ? "Đã sao chép!" : "Sao chép"}</span>
             </button>
           </div>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "10px",
+              marginTop: "14px",
+              fontSize: "13.5px",
+              color: "#f1f1f1",
+              cursor: "pointer",
+              userSelect: "none",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={includeTimestamp}
+              onChange={(e) => setIncludeTimestamp(e.target.checked)}
+              style={{ width: "16px", height: "16px", accentColor: "#3ea6ff", cursor: "pointer" }}
+            />
+            <span>Bắt đầu tại {formatShareTimestamp(startSeconds)}</span>
+          </label>
         </div>
       </div>
     </div>
@@ -704,6 +752,7 @@ export const PlaylistModal = ({ video, onClose }) => {
   const [showNewForm, setShowNewForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [privacy, setPrivacy] = useState("Công khai");
+  useEscapeToClose(onClose);
 
   if (!currentUser) {
     return (
@@ -876,6 +925,7 @@ export const PlaylistModal = ({ video, onClose }) => {
 export const ReportModal = ({ video, onClose }) => {
   const { showToast } = useContext(YoutubeContext);
   const [reason, setReason] = useState("Nội dung không phù hợp");
+  useEscapeToClose(onClose);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -934,6 +984,7 @@ export const ReportModal = ({ video, onClose }) => {
    KEYBOARD SHORTCUTS MODAL
    ========================================================================== */
 export const KeyboardShortcutsModal = ({ onClose }) => {
+  useEscapeToClose(onClose);
   const shortcuts = [
     { key: "k / Phím cách", desc: "Phát / Tạm dừng" },
     { key: "j", desc: "Tua lùi lại 10 giây" },
