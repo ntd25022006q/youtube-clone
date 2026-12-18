@@ -5599,6 +5599,8 @@
     max-height: calc(100dvh - 128px) !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
+    clip-path: inset(0);
+    contain: paint;
   }
 
   .shorts-single-view {

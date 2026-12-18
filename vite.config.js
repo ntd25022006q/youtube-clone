@@ -1,4 +1,5 @@
 import { 
+  getInnertube,
   searchInnerTube, 
   getWatchInnerTube, 
   getChannelInnerTube, 
@@ -15,6 +16,8 @@ import https from 'https'
 const apiMiddlewaresPlugin = () => ({
   name: 'api-middlewares',
   configureServer(server) {
+    // Pre-warm youtubei.js InnerTube singleton immediately at dev server startup
+    getInnertube().catch(() => {});
     // Direct youtubei search endpoint (using 'youtubei' library)
     server.middlewares.use('/api/youtubei/search', async (req, res) => {
       try {
@@ -1167,7 +1170,7 @@ export default defineConfig({
     headers: {
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'SAMEORIGIN',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
     },
     proxy: {
       '/api': {

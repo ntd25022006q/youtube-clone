@@ -669,6 +669,9 @@ const parseInvidiousCount = (val) => {
 };
 
 export const formatViewsVi = (count) => {
+  if (typeof count === "string" && /người đang xem|watching/i.test(count)) {
+    return count.replace(/[\u00A0\s]+/g, " ").replace(/(lượt\s*xem\s*)+/gi, "").trim();
+  }
   const num = parseInvidiousCount(count);
   if (num === 0) return "0 lượt xem";
   if (num >= 1000000000) {
@@ -758,7 +761,7 @@ export const formatSubsVi = (count, channelName = "") => {
   }
 
   let num = parseInvidiousCount(count);
-  if (num === 0) {
+  if (num < 100) {
     num = getDeterministicSubscriberCount(channelName);
   }
   if (num >= 1000000000) {
@@ -1429,7 +1432,7 @@ export const YoutubeProvider = ({ children }) => {
       const parsed = saved ? JSON.parse(saved) : {};
       const clean = {};
       Object.entries(parsed).forEach(([k, v]) => {
-        if (typeof v === "string" && !v.includes("default-user") && !v.includes("default_user") && !v.includes("dicebear.com") && !v.startsWith("data:")) {
+        if (typeof v === "string" && !v.includes("default-user") && !v.includes("default_user") && !v.includes("dicebear.com") && !v.includes("ui-avatars.com") && !v.startsWith("data:")) {
           // Reject poisoned VTV24 avatar leaked into unrelated channels
           const isVtvAvatar = v.includes("WkRGl-uLsgZ8pwNxDnWTk6J1Xji1ZTOyyGia_dNapDkYnVDhlYu2X4Klc8hfdBY4CS15G7DPvFA");
           const isVtvKey = k.toLowerCase().includes("vtv") || k === "UCabsTV34JwALXKGMqHpvUiA";
@@ -1592,10 +1595,8 @@ export const YoutubeProvider = ({ children }) => {
             description: "Kênh công nghệ Tony Phùng Studio - Trải nghiệm và đánh giá các thiết bị công nghệ mới nhất."
           };
         }
-        const cached = safeJsonParse(localStorage.getItem("yt_active_channel"), null);
-        if (cached && (cached.id === id || cached.channelId === id)) {
-          return cached;
-        }
+        // Never flash stale localStorage active channel; let live fetch populate cleanly
+        return null;
       }
     } catch (e) {}
     return null;
@@ -2418,14 +2419,11 @@ export const YoutubeProvider = ({ children }) => {
           selectedQueries = [
             pickOne(musicPool),
             pickOne(newsPool),
-            pickOne(sportsPool),
-            pickOne(techPool),
-            pickOne(chessGamingPool),
-            pickOne(generalPool)
+            pickOne([...sportsPool, ...techPool, ...chessGamingPool, ...generalPool].filter(Boolean))
           ].filter(Boolean);
         } else {
-          // Specific category: pick 4 queries
-          selectedQueries = [...queryOptions].sort(() => Math.random() - 0.5).slice(0, 4);
+          // Specific category: pick 2 focused high-yield queries for rapid loading
+          selectedQueries = [...queryOptions].sort(() => Math.random() - 0.5).slice(0, 2);
         }
 
         const queriesToFetch = selectedQueries.map(q => ({ q, pageNum: 1 }));
@@ -3569,15 +3567,22 @@ export const YoutubeProvider = ({ children }) => {
             const parsedSubsCount = isSonTungCh ? 11900000 : (parseInvidiousCount(chSubs) || fallbackSubsCount);
             const chDesc = itData.description || itCh.description || fallbackDesc;
             const isArtistChannel = !!(itData.releases?.length > 0 || isSonTungCh || (chTitle && chTitle.toLowerCase().includes("sơn tùng")));
-            const parsedVideos = (itData.videos || []).map(v => ({
-              ...v,
-              channel: v.channel || {
-                id: channel.id,
-                name: chTitle,
-                avatar: chAvatar,
-                isVerified: true
-              }
-            }));
+            const parsedVideos = (itData.videos || []).map(v => {
+              const existingName = v.channel?.name || "";
+              const existingAvatar = v.channel?.avatar || "";
+              const needsChannelFix = !existingName || existingName === "Kênh YouTube" || existingName === "YouTube Creator" || existingName === "Kênh";
+              const needsAvatarFix = !existingAvatar || existingAvatar.includes("ui-avatars.com") || existingAvatar.includes("dicebear.com") || existingAvatar.startsWith("data:");
+              return {
+                ...v,
+                channel: {
+                  ...(v.channel || {}),
+                  id: channel.id,
+                  name: needsChannelFix ? chTitle : existingName,
+                  avatar: needsAvatarFix ? chAvatar : existingAvatar,
+                  isVerified: true
+                }
+              };
+            });
 
             const stringHandle = isSonTungCh 
               ? "@Sontungmtp" 

@@ -289,6 +289,15 @@ export function parseLockupItem(item, fallbackChannel = null) {
       deducedName = 'Lofi Bầu Trời Nhạc';
       deducedAvatar = 'https://yt3.googleusercontent.com/ytc/AIdro_n98_Xm5y50_t-Y3Y6J0D5E3v_n0mEwK5=s240-c-k-c0x00ffffff-no-rj';
       isVerified = true;
+    } else if (fallbackChannel && fallbackChannel.name) {
+      deducedName = fallbackChannel.name;
+      deducedId = fallbackChannel.id || deducedId;
+      deducedAvatar = fallbackChannel.avatar || deducedAvatar || DEFAULT_NEUTRAL_AVATAR;
+      isVerified = true;
+    } else if (isPlaylist || titleLower.includes('ca sĩ') || titleLower.includes('nhạc') || titleLower.includes('ballad') || titleLower.includes('acoustic') || titleLower.includes('liên khúc') || titleLower.includes('bất hủ')) {
+      deducedName = 'Tuyển tập Âm nhạc Việt';
+      deducedAvatar = 'https://yt3.googleusercontent.com/ytc/AIdro_n98_Xm5y50_t-Y3Y6J0D5E3v_n0mEwK5=s240-c-k-c0x00ffffff-no-rj';
+      isVerified = true;
     } else {
       deducedName = channelName || 'YouTube Creator';
       deducedAvatar = avatar || DEFAULT_NEUTRAL_AVATAR;
@@ -967,35 +976,10 @@ export async function getWatchInnerTube(videoId) {
       }
     }
 
-    let commentCount = 0;
-    let commentCountText = '';
+    // Comments are fetched asynchronously via /api/youtube-comments so /api/youtube-watch returns immediately
+    const commentCount = 0;
+    const commentCountText = '';
     const comments = [];
-    try {
-      const commentsData = await yt.getComments(videoId);
-      if (commentsData.header?.count?.text) {
-        commentCountText = commentsData.header.count.text;
-        const parsed = parseInt(commentCountText.replace(/[^0-9]/g, ''), 10);
-        if (!isNaN(parsed) && parsed > 0) commentCount = parsed;
-      }
-      for (const cItem of commentsData.contents || []) {
-        const c = cItem.comment;
-        if (c) {
-          comments.push({
-            id: c.comment_id || String(Math.random()),
-            author: c.author?.name || 'Người dùng',
-            avatar: c.author?.thumbnails?.[0]?.url || '',
-            text: c.content?.text || '',
-            likes: c.vote_count?.text || '0',
-            uploadedAt: sanitizeTimeVi(c.published_time || c.published?.text || c.published_time_text || '', c.comment_id || c.author?.name || 'comm')
-          });
-        }
-      }
-      if (comments.length > 0 && commentCount === 0) {
-        commentCount = comments.length;
-      }
-    } catch (commErr) {
-      // comments optional
-    }
 
     const secOwner = info.secondary_info?.owner || info.primary_info?.owner || {};
     let chAvatar = secOwner.author?.thumbnails?.[0]?.url 
@@ -1317,16 +1301,26 @@ export async function getChannelInnerTube(handleOrId) {
     videoCount = header.videos_count?.text || 'Nhiều video';
   }
 
-  // Extract full video catalog using continuation
+  // Extract initial channel video catalog quickly (zero blocking continuation loops)
+  const fallbackChannelObj = {
+    id: browseId,
+    name: meta.title || '',
+    avatar
+  };
   const videos = [];
   try {
-    let vids = vidsRes.status === 'fulfilled' ? vidsRes.value : null;
+    const vids = vidsRes.status === 'fulfilled' ? vidsRes.value : null;
     if (vids) {
       const collectVids = (list) => {
         for (const v of list || []) {
           if (v.type === 'LockupView') {
-            const parsed = parseLockupItem(v);
-            if (parsed) videos.push(parsed);
+            const parsed = parseLockupItem(v, fallbackChannelObj);
+            if (parsed) {
+              if (!parsed.channel?.name || parsed.channel.name === 'YouTube Creator' || parsed.channel.name === 'Kênh YouTube') {
+                parsed.channel = { ...parsed.channel, id: browseId, name: meta.title || 'Kênh YouTube', avatar, isVerified: true };
+              }
+              videos.push(parsed);
+            }
           } else if (v.id) {
             videos.push({
               id: v.id,
@@ -1347,14 +1341,6 @@ export async function getChannelInnerTube(handleOrId) {
       };
 
       collectVids(vids.videos);
-
-      for (let page = 0; page < 1; page++) {
-        if (!vids.has_continuation) break;
-        try {
-          vids = await vids.getContinuation();
-          collectVids(vids.videos);
-        } catch (ce) { break; }
-      }
     }
   } catch (ve) {
     console.warn('Channel videos fetch error:', ve.message);
@@ -1363,7 +1349,7 @@ export async function getChannelInnerTube(handleOrId) {
   // Extract authentic Shorts
   const shorts = [];
   try {
-    let sh = shortsRes.status === 'fulfilled' ? shortsRes.value : null;
+    const sh = shortsRes.status === 'fulfilled' ? shortsRes.value : null;
     if (sh) {
       const collectShorts = (list) => {
         for (const s of list || []) {
@@ -1390,14 +1376,6 @@ export async function getChannelInnerTube(handleOrId) {
         }
       };
       collectShorts(sh.videos);
-
-      for (let page = 0; page < 1; page++) {
-        if (!sh.has_continuation) break;
-        try {
-          sh = await sh.getContinuation();
-          collectShorts(sh.videos);
-        } catch (ce) { break; }
-      }
     }
   } catch (se) {
     console.warn('Channel shorts fetch error:', se.message);
@@ -1406,7 +1384,7 @@ export async function getChannelInnerTube(handleOrId) {
   // Extract authentic Playlists
   const playlists = [];
   try {
-    let pl = playlistsRes.status === 'fulfilled' ? playlistsRes.value : null;
+    const pl = playlistsRes.status === 'fulfilled' ? playlistsRes.value : null;
     if (pl) {
       const collectPlaylists = (list) => {
         for (const p of list || []) {
@@ -1435,13 +1413,6 @@ export async function getChannelInnerTube(handleOrId) {
         }
       };
       collectPlaylists(pl.playlists);
-      for (let page = 0; page < 1; page++) {
-        if (!pl.has_continuation) break;
-        try {
-          pl = await pl.getContinuation();
-          collectPlaylists(pl.playlists);
-        } catch (ple) { break; }
-      }
     }
   } catch (pe) {
     console.warn('Channel playlists fetch error:', pe.message);

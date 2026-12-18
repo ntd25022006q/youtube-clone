@@ -396,10 +396,13 @@ const getPlayableVideoId = (rawId = '', item = null) => {
     setTimeout(() => setToast(null), 2500); 
   };
 
-  // Dynamic live video metadata & authentic YouTube recommendations
+  // Dynamic live video metadata & authentic YouTube recommendations (skip redundant call if Context already hydrated it)
   useEffect(() => {
     const vidId = activeVideo?.id;
     if (!vidId) return;
+    if (activeVideo?.description && activeVideo?.recommendedVideos?.length > 0 && activeVideo?.channel?.subscribers && !isDetailsLoading) {
+      return;
+    }
 
     fetch(`/api/youtube-watch?v=${encodeURIComponent(vidId)}`)
       .then(r => r.ok ? r.json() : null)
@@ -435,7 +438,7 @@ const getPlayableVideoId = (rawId = '', item = null) => {
               ...prev,
               id: playableTargetId,
               title: data.title || prev.title,
-              views: data.views ? String(data.views).replace(/(lượt\s*xem\s*)+/gi, 'lượt xem') : prev.views,
+              views: data.views ? (/người đang xem|watching/i.test(String(data.views)) ? String(data.views).trim() : String(data.views).replace(/(lượt\s*xem\s*)+/gi, 'lượt xem')) : prev.views,
               uploadedAt: data.date || prev.uploadedAt,
               likes: data.likes || prev.likes,
               description: data.description || prev.description,
@@ -489,7 +492,7 @@ const getPlayableVideoId = (rawId = '', item = null) => {
                 channel: {
                   ...prev.channel,
                   avatar: data.avatar,
-                  subscribers: data.subCount ? formatSubsVi(data.subCount, chName) : prev.channel?.subscribers
+                  subscribers: (data.subCount && Number(data.subCount) >= 100) ? formatSubsVi(data.subCount, chName) : prev.channel?.subscribers
                 }
               };
             });
@@ -818,6 +821,7 @@ const getPlayableVideoId = (rawId = '', item = null) => {
           || (activeVideo?.id?.startsWith('PL') ? activeVideo.id : null) 
           || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('list') : null);
 
+        const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
         const playerVars = { 
           autoplay: 1, 
           controls: 0, 
@@ -827,6 +831,9 @@ const getPlayableVideoId = (rawId = '', item = null) => {
           iv_load_policy: 3, 
           disablekb: 0, 
           enablejsapi: 1,
+          playsinline: 1,
+          origin: appOrigin,
+          widget_referrer: appOrigin,
           cc_load_policy: 1,
           cc_lang_pref: "vi",
           hl: "vi"
@@ -1688,8 +1695,9 @@ const getPlayableVideoId = (rawId = '', item = null) => {
               <iframe
                 key={playableId}
                 className="video-iframe"
-                src={`https://www.youtube-nocookie.com/embed/${playableId}?autoplay=1&hl=vi&cc_lang_pref=vi&cc_load_policy=1&enablejsapi=1`}
+                src={`https://www.youtube.com/embed/${playableId}?autoplay=1&hl=vi&cc_lang_pref=vi&cc_load_policy=1&enablejsapi=1&playsinline=1&origin=${typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : ''}`}
                 title={currentVideoState.title}
+                referrerPolicy="strict-origin-when-cross-origin"
                 style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: "none", borderRadius: "12px" }}
                 allow="autoplay; encrypted-media"
                 allowFullScreen
@@ -1933,6 +1941,7 @@ const getPlayableVideoId = (rawId = '', item = null) => {
               <span className="views-count-text">
                 {(() => {
                   let v = String(currentVideoState.views || '').replace(/[\u00A0\s]+/g, ' ').trim();
+                  if (/người đang xem|watching/i.test(v)) return v.replace(/(lượt\s*xem\s*)+/gi, '').trim();
                   v = v.replace(/(lượt\s*xem\s*)+/gi, '').trim();
                   return v ? `${v} lượt xem` : '';
                 })()}
