@@ -20,8 +20,6 @@ const YourVideos = lazy(() => import("./pages/YourVideos"));
 const Downloads = lazy(() => import("./pages/Downloads"));
 const Shorts = lazy(() => import("./pages/Shorts"));
 const Subscriptions = lazy(() => import("./pages/Subscriptions"));
-const NativeYouTube = lazy(() => import("./pages/NativeYouTube"));
-const ChessModal = lazy(() => import("./components/ChessModal"));
 
 // Reusable Sign-In Gate component
 const SignInGate = ({ children, title, desc, icon: Icon }) => {
@@ -104,18 +102,11 @@ function AppContent() {
     isMiniplayerActive,
     backgroundPage,
     toast,
-    isNativeMode,
-    isChessModalOpen,
-    setIsChessModalOpen,
-    isChessMinimized,
-    setIsChessMinimized,
   } = useContext(YoutubeContext);
 
   // Update browser document tab title dynamically
   useEffect(() => {
-    if (isNativeMode || activePage === "native") {
-      document.title = "YouTube (Chế độ Gốc)";
-    } else if (activePage === "watch" && activeVideo) {
+    if (activePage === "watch" && activeVideo) {
       document.title = `${activeVideo.title} - YouTube`;
     } else if (activePage === "search" && searchQuery) {
       document.title = `${searchQuery} - YouTube`;
@@ -140,7 +131,7 @@ function AppContent() {
     } else {
       document.title = "YouTube";
     }
-  }, [activePage, activeVideo, searchQuery, isNativeMode]);
+  }, [activePage, activeVideo, searchQuery]);
 
   // Switch-case based page routing
   const renderPage = () => {
@@ -148,8 +139,6 @@ function AppContent() {
       ? (backgroundPage || "home")
       : activePage;
     switch (pageToRender) {
-      case "native":
-        return <NativeYouTube />;
       case "search":
         return <SearchResults />;
       case "channel":
@@ -208,8 +197,6 @@ function AppContent() {
     }
   };
 
-  const showNative = false;
-
   const [miniPos, setMiniPos] = useState({ x: null, y: null });
   const isDraggingRef = useRef(false);
   const dragStartRef = useRef({ mouseX: 0, mouseY: 0, posX: 0, posY: 0 });
@@ -263,18 +250,17 @@ function AppContent() {
       <LoadingBar />
       <Header />
       <div className="main-layout">
-        {/* Render Sidebar only in custom Pro mode */}
-        {!showNative && (activePage !== "watch" || isSidebarExpanded) && <Sidebar />}
+        {(activePage !== "watch" || isSidebarExpanded) && <Sidebar />}
         <main 
-          className={`content-area ${showNative || activePage === "watch" ? "no-sidebar" : (!isSidebarExpanded || activePage === "shorts" ? "collapsed" : "")}`} 
-          style={showNative ? { padding: 0, margin: 0, maxWidth: "100%", width: "100%", height: "calc(100vh - 56px)" } : (activePage === "shorts" ? { padding: 0, overflowX: "hidden" } : {})}
+          className={`content-area ${activePage === "watch" ? "no-sidebar" : (!isSidebarExpanded || activePage === "shorts" ? "collapsed" : "")}`} 
+          style={activePage === "shorts" ? { padding: 0, overflowX: "hidden" } : {}}
         >
           <Suspense fallback={<div style={{ minHeight: "60vh" }} />}>
             {renderPage()}
           </Suspense>
         </main>
       </div>
-      {!showNative && activeVideo && isMiniplayerActive && (
+      {activeVideo && isMiniplayerActive && (
         <div 
           className="global-watch-overlay mini-mode"
           style={miniPos.x !== null ? { left: `${miniPos.x}px`, top: `${miniPos.y}px`, right: 'auto', bottom: 'auto' } : {}}
@@ -291,18 +277,6 @@ function AppContent() {
         <div className="yt-global-toast">
           <span>{toast.message}</span>
         </div>
-      )}
-
-      {/* Chess.com Interactive Engine & Minimax Modal */}
-      {(isChessModalOpen || isChessMinimized) && (
-        <Suspense fallback={null}>
-          <ChessModal
-            isOpen={isChessModalOpen}
-            onClose={() => setIsChessModalOpen(false)}
-            isMinimized={isChessMinimized}
-            onToggleMinimize={() => setIsChessMinimized(!isChessMinimized)}
-          />
-        </Suspense>
       )}
 
       {/* YouTube Mobile Bottom Navigation (<= 768px) */}

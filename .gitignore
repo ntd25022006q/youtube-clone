@@ -42,7 +42,9 @@ rust-engine/target/
 chess-trainer/
 chrono_spec/
 .agents/
-scripts/
+scripts/*
+!scripts/qa_automated.mjs
+!scripts/test_rust_wasm.mjs
 PAPER.md
 paper.tex
 run_experiment.py

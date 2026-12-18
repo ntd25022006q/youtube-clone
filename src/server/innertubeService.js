@@ -30,6 +30,21 @@ export async function getInnertube() {
   return initPromise;
 }
 
+/**
+ * Race any upstream youtubei.js call against a strict timeout so slow secondary tabs never stall delivery.
+ */
+function withTimeout(promise, ms, fallback = null) {
+  if (!promise || typeof promise.then !== 'function') return Promise.resolve(fallback);
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+  ]).catch(() => fallback);
+}
+
+const searchMemoryCache = new Map();
+const SEARCH_CACHE_TTL = 5 * 60 * 1000; // 5-minute TTL for search queries
+const MAX_SEARCH_CACHE = 150;
+
 // Helper to parse YouTube LockupView for videos
 export function getDeterministicRelativeTime(str = '') {
   let hash = 0;
@@ -565,8 +580,14 @@ export async function getChannelWithYoutubei(channelId) {
   }
 }
 
-// 1. Search endpoint handler (youtubei.js with youtubei dual-engine fallback)
+// 1. Search endpoint handler (youtubei.js with youtubei dual-engine fallback & 5-min TTL cache)
 export async function searchInnerTube(query) {
+  const normQuery = String(query || '').toLowerCase().trim();
+  const cached = normQuery ? searchMemoryCache.get(normQuery) : null;
+  if (cached && (Date.now() - cached.timestamp < SEARCH_CACHE_TTL)) {
+    return cached.data;
+  }
+
   const videos = [];
   let officialCard = null;
   let channelCard = null;
@@ -916,7 +937,15 @@ export async function searchInnerTube(query) {
     }
   }
 
-  return { success: true, officialCard, channelCard, videos, engine: 'dual-engine' };
+  const payload = { success: true, officialCard, channelCard, videos, engine: 'dual-engine' };
+  if (normQuery && videos.length > 0) {
+    searchMemoryCache.set(normQuery, { data: payload, timestamp: Date.now() });
+    if (searchMemoryCache.size > MAX_SEARCH_CACHE) {
+      const oldestKey = searchMemoryCache.keys().next().value;
+      searchMemoryCache.delete(oldestKey);
+    }
+  }
+  return payload;
 }
 
 // 2. Watch endpoint handler (video details, related videos, comments with dual-engine fallback)
@@ -1242,7 +1271,7 @@ export async function getChannelInnerTube(handleOrId) {
   // Check official artist badge
   const isOfficialArtist = hContent.title?.text?.runs?.[0]?.attachment?.element?.type?.imageType?.image?.sources?.[0]?.clientResource?.imageName === 'AUDIO_BADGE';
 
-  // Parallel fetch of all channel sections for sub-second delivery
+  // Parallel fetch of all channel sections with strict per-tab timeouts to eliminate cold-start stalls
   const [
     vidsRes,
     shortsRes,
@@ -1253,14 +1282,14 @@ export async function getChannelInnerTube(handleOrId) {
     homeRes,
     aboutRes
   ] = await Promise.allSettled([
-    channel.getVideos ? channel.getVideos() : Promise.resolve(null),
-    channel.getShorts ? channel.getShorts() : Promise.resolve(null),
-    channel.getPlaylists ? channel.getPlaylists() : Promise.resolve(null),
-    (channel.has_releases || typeof channel.getReleases === 'function') ? channel.getReleases() : Promise.resolve(null),
-    channel.getLiveStreams ? channel.getLiveStreams() : Promise.resolve(null),
-    channel.getCommunity ? channel.getCommunity() : Promise.resolve(null),
-    channel.getHome ? channel.getHome() : Promise.resolve(null),
-    channel.getAbout ? channel.getAbout() : Promise.resolve(null)
+    channel.getVideos ? withTimeout(channel.getVideos(), 4500, null) : Promise.resolve(null),
+    channel.getShorts ? withTimeout(channel.getShorts(), 2500, null) : Promise.resolve(null),
+    channel.getPlaylists ? withTimeout(channel.getPlaylists(), 2500, null) : Promise.resolve(null),
+    (channel.has_releases || typeof channel.getReleases === 'function') ? withTimeout(channel.getReleases(), 2500, null) : Promise.resolve(null),
+    channel.getLiveStreams ? withTimeout(channel.getLiveStreams(), 2500, null) : Promise.resolve(null),
+    channel.getCommunity ? withTimeout(channel.getCommunity(), 2500, null) : Promise.resolve(null),
+    channel.getHome ? withTimeout(channel.getHome(), 4500, null) : Promise.resolve(null),
+    channel.getAbout ? withTimeout(channel.getAbout(), 4500, null) : Promise.resolve(null)
   ]);
 
   // Extract metadata rows & AboutChannelView (youtubei.js v18 puts @handle and counts in both places)

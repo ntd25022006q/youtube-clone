@@ -611,6 +611,8 @@ const apiMiddlewaresPlugin = () => ({
 
     // YouTube watch page data extractor (exact Vietnamese title, views, likes, owner avatar, recommendations)
     const ytWatchCache = new Map();
+    const YT_WATCH_CACHE_TTL = 10 * 60 * 1000;
+    const YT_WATCH_CACHE_MAX = 250;
     server.middlewares.use('/api/youtube-watch', async (req, res) => {
       try {
         const parsedUrl = new URL(req.url, 'http://localhost');
@@ -621,15 +623,19 @@ const apiMiddlewaresPlugin = () => ({
         }
 
         const cacheKey = videoId.toLowerCase();
-        if (ytWatchCache.has(cacheKey)) {
+        const cachedWatch = ytWatchCache.get(cacheKey);
+        if (cachedWatch && (Date.now() - cachedWatch.ts < YT_WATCH_CACHE_TTL)) {
           res.setHeader('Content-Type', 'application/json');
-          return res.end(JSON.stringify(ytWatchCache.get(cacheKey)));
+          return res.end(JSON.stringify(cachedWatch.data));
         }
 
         try {
           const innertubeWatch = await getWatchInnerTube(videoId);
           if (innertubeWatch && innertubeWatch.title) {
-            ytWatchCache.set(cacheKey, innertubeWatch);
+            ytWatchCache.set(cacheKey, { data: innertubeWatch, ts: Date.now() });
+            if (ytWatchCache.size > YT_WATCH_CACHE_MAX) {
+              ytWatchCache.delete(ytWatchCache.keys().next().value);
+            }
             res.setHeader('Content-Type', 'application/json');
             return res.end(JSON.stringify(innertubeWatch));
           }

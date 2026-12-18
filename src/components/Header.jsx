@@ -20,8 +20,6 @@ const Header = () => {
     setShowLoginModal,
     checkAuth,
     handleVideoSelect,
-    isNativeMode,
-    setIsNativeMode,
   } = useContext(YoutubeContext);
 
   const [inputVal, setInputVal] = useState("");

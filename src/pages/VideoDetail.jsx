@@ -15,18 +15,26 @@ const getHashtags = (desc, title) => {
   return "#Trending #VietNam #VideoMoiNhat";
 };
 
-const renderDescriptionWithLinks = (text) => {
+const parseTimestampToSeconds = (ts) => {
+  const parts = String(ts || "").split(":").map(Number);
+  if (parts.some(isNaN)) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+};
+
+const renderDescriptionWithLinks = (text, onSeek = null) => {
   if (!text) return null;
   const urlRegex = /(https?:\/\/[^\s]+)/g;
-  const hashtagRegex = /(#[\p{L}\p{N}_]+)/gu;
+  const tokenRegex = /(#[\p{L}\p{N}_]+|\b\d{1,2}:\d{2}(?::\d{2})?\b)/gu;
 
-  const lines = text.split("\n");
+  const lines = String(text).split("\n");
   return lines.map((line, lIdx) => {
     const parts = line.split(urlRegex);
     return (
       <React.Fragment key={lIdx}>
         {parts.map((part, pIdx) => {
-          if (part.match(urlRegex)) {
+          if (/^https?:\/\/[^\s]+$/.test(part)) {
             return (
               <a
                 key={pIdx}
@@ -40,16 +48,36 @@ const renderDescriptionWithLinks = (text) => {
               </a>
             );
           }
-          const hashParts = part.split(hashtagRegex);
-          return hashParts.map((hPart, hIdx) => {
-            if (hPart.match(hashtagRegex)) {
+          const subParts = part.split(tokenRegex);
+          return subParts.map((sPart, sIdx) => {
+            if (!sPart) return null;
+            if (/^#[\p{L}\p{N}_]+$/u.test(sPart)) {
               return (
-                <span key={hIdx} className="description-inline-hashtag">
-                  {hPart}
+                <span key={sIdx} className="description-inline-hashtag">
+                  {sPart}
                 </span>
               );
             }
-            return hPart;
+            if (onSeek && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(sPart)) {
+              const secs = parseTimestampToSeconds(sPart);
+              if (secs !== null) {
+                return (
+                  <button
+                    key={sIdx}
+                    type="button"
+                    className="description-timestamp-btn"
+                    title={`Tua đến ${sPart}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSeek(secs);
+                    }}
+                  >
+                    {sPart}
+                  </button>
+                );
+              }
+            }
+            return sPart;
           });
         })}
         {lIdx < lines.length - 1 && "\n"}
@@ -756,6 +784,20 @@ const getPlayableVideoId = (rawId = '', item = null) => {
           if (Math.abs(curTime - lastTimeRef.current) >= 0.4) {
             lastTimeRef.current = curTime;
             setCurrentTime(curTime);
+            // Persist watch progress every ~5s for authentic YouTube resume & red VideoCard bar
+            if (dur > 10 && Math.floor(curTime) % 5 === 0 && activeVideoIdRef.current) {
+              try {
+                const rawProg = localStorage.getItem("yt_watch_progress");
+                const progMap = rawProg ? JSON.parse(rawProg) : {};
+                const pct = Math.min(100, Math.round((curTime / dur) * 100));
+                progMap[activeVideoIdRef.current] = { currentTime: Math.floor(curTime), duration: Math.floor(dur), pct, ts: Date.now() };
+                const keys = Object.keys(progMap);
+                if (keys.length > 200) {
+                  keys.sort((a, b) => (progMap[a].ts || 0) - (progMap[b].ts || 0)).slice(0, keys.length - 200).forEach(k => delete progMap[k]);
+                }
+                localStorage.setItem("yt_watch_progress", JSON.stringify(progMap));
+              } catch (pe) {}
+            }
           }
           if (dur > 0 && Math.abs(dur - lastDurRef.current) > 1) {
             lastDurRef.current = dur;
@@ -860,6 +902,15 @@ const getPlayableVideoId = (rawId = '', item = null) => {
               if (lastPlaybackTime > 0) {
                 e.target.seekTo(lastPlaybackTime, true);
                 setLastPlaybackTime(0); // reset once consumed
+              } else {
+                try {
+                  const rawProg = localStorage.getItem("yt_watch_progress");
+                  const progMap = rawProg ? JSON.parse(rawProg) : {};
+                  const saved = progMap[activeVideoIdRef.current];
+                  if (saved && saved.pct >= 5 && saved.pct <= 92 && saved.currentTime > 3) {
+                    e.target.seekTo(saved.currentTime, true);
+                  }
+                } catch (re) {}
               }
               if (playbackSpeedRef.current !== 1) e.target.setPlaybackRate(playbackSpeedRef.current);
               try {
@@ -1086,7 +1137,8 @@ const getPlayableVideoId = (rawId = '', item = null) => {
             const targetTime = Math.max(0, curTime - 10);
             player.seekTo(targetTime, true);
             setCurrentTime(targetTime);
-            showToast("Tua lùi 10 giây");
+            setSeekRipple({ side: "left", text: "-10 giây" });
+            setTimeout(() => setSeekRipple(null), 650);
           } catch (err) {}
           break;
         case "l":
@@ -1098,8 +1150,30 @@ const getPlayableVideoId = (rawId = '', item = null) => {
             const targetTime = Math.min(dur, curTime + 10);
             player.seekTo(targetTime, true);
             setCurrentTime(targetTime);
-            showToast("Tua nhanh 10 giây");
+            setSeekRipple({ side: "right", text: "+10 giây" });
+            setTimeout(() => setSeekRipple(null), 650);
           } catch (err) {}
+          break;
+        case ",":
+          if (!isPlaying) {
+            e.preventDefault();
+            try {
+              const targetTime = Math.max(0, (player.getCurrentTime() || 0) - 0.04);
+              player.seekTo(targetTime, true);
+              setCurrentTime(targetTime);
+            } catch (err) {}
+          }
+          break;
+        case ".":
+          if (!isPlaying) {
+            e.preventDefault();
+            try {
+              const dur = player.getDuration() || duration;
+              const targetTime = Math.min(dur, (player.getCurrentTime() || 0) + 0.04);
+              player.seekTo(targetTime, true);
+              setCurrentTime(targetTime);
+            } catch (err) {}
+          }
           break;
         case "k":
         case "K":
@@ -1952,7 +2026,10 @@ const getPlayableVideoId = (rawId = '', item = null) => {
               )}
             </div>
             <p className="description-text" style={{ whiteSpace: "pre-wrap" }}>
-              {renderDescriptionWithLinks(currentVideoState.description)}
+              {renderDescriptionWithLinks(currentVideoState.description, (secs) => {
+                seekToTime(secs);
+                if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+              })}
             </p>
             {/* Channel description shown when expanded */}
             {currentVideoState.channel?.description && isDescExpanded && (
@@ -2042,7 +2119,10 @@ const getPlayableVideoId = (rawId = '', item = null) => {
                             <span className="comment-author">{getCommentHandle(comment.author)}</span>
                             <span className="comment-time">{translateDateVi(comment.uploadedAt, comment.id || comment.author)}</span>
                           </div>
-                          <p className="comment-text">{comment.text}</p>
+                          <p className="comment-text">{renderDescriptionWithLinks(comment.text, (secs) => {
+                            seekToTime(secs);
+                            if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                          })}</p>
                           <div className="comment-actions-row">
                             <button className={`comment-action-btn ${likedCommentsList.includes(comment.id) ? "liked" : ""}`}
                               onClick={() => toggleLikeComment(comment.id)}
@@ -2112,7 +2192,10 @@ const getPlayableVideoId = (rawId = '', item = null) => {
                                   <span className="reply-author">{getCommentHandle(reply.author)}</span>
                                   <span className="reply-time">{reply.uploadedAt}</span>
                                 </div>
-                                <p className="reply-text">{reply.text}</p>
+                                <p className="reply-text">{renderDescriptionWithLinks(reply.text, (secs) => {
+                                  seekToTime(secs);
+                                  if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                                })}</p>
                                 <div className="reply-actions-row">
                                   <button className={`reply-action-btn comment-action-btn ${likedCommentsList.includes(reply.id) ? "liked" : ""}`}
                                     onClick={() => toggleLikeComment(reply.id)}

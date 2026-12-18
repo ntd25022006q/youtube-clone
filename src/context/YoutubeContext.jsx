@@ -1659,10 +1659,6 @@ export const YoutubeProvider = ({ children }) => {
   const [isMiniplayerActive, setIsMiniplayerActive] = useState(false);
   const [lastPlaybackTime, setLastPlaybackTime] = useState(0);
 
-  // Chess.com Algorithmic Engine & Modal States
-  const [isChessModalOpen, setIsChessModalOpen] = useState(false);
-  const [isChessMinimized, setIsChessMinimized] = useState(false);
-
   const [toast, setToast] = useState({ visible: false, message: "" });
   const toastTimerRef = useRef(null);
 
@@ -4750,25 +4746,23 @@ export const YoutubeProvider = ({ children }) => {
 
   const prefetchVideo = (video) => {
     if (!video || !video.id) return;
-    const path = `/api/v1/videos/${video.id}`;
-    if (!apiCache.current[path]) {
-      console.log("Hover prefetching video details for:", video.id);
-      fetchFromInvidious(path, (res) => res && res.videoId && res.title).catch(() => {});
-    }
+    const key = `watch_${video.id}`;
+    if (apiCache.current[key]) return;
+    apiCache.current[key] = { timestamp: Date.now(), value: true };
+    fetch(`/api/youtube-watch?id=${encodeURIComponent(video.id)}`).catch(() => {
+      delete apiCache.current[key];
+    });
   };
 
   const prefetchChannel = (channel) => {
-    if (!channel || !channel.id) return;
-    const path1 = `/api/v1/channels/${channel.id}`;
-    const path2 = `/api/v1/channels/${channel.id}/videos`;
-    if (!apiCache.current[path1]) {
-      console.log("Hover prefetching channel details for:", channel.id);
-      fetchFromInvidious(path1, (res) => res && res.author && res.subCount !== undefined).catch(() => {});
-    }
-    if (!apiCache.current[path2]) {
-      console.log("Hover prefetching channel videos for:", channel.id);
-      fetchFromInvidious(path2, (res) => res && Array.isArray(res.videos) && res.videos.length > 0 && !res.videos.some(v => v.type === 'parse-error')).catch(() => {});
-    }
+    const queryId = channel?.handle || channel?.id || channel?.name;
+    if (!queryId) return;
+    const key = `ch_${queryId}`;
+    if (apiCache.current[key]) return;
+    apiCache.current[key] = { timestamp: Date.now(), value: true };
+    fetch(`/api/youtube-channel?id=${encodeURIComponent(queryId)}&name=${encodeURIComponent(channel?.name || "")}`).catch(() => {
+      delete apiCache.current[key];
+    });
   };
 
   return (
@@ -4862,10 +4856,6 @@ export const YoutubeProvider = ({ children }) => {
         togglePlaylistLoop,
         togglePlaylistShuffle,
         closePlaylist,
-        isChessModalOpen,
-        setIsChessModalOpen,
-        isChessMinimized,
-        setIsChessMinimized,
         globalEloEngine,
         globalYouTubeEngine,
         globalTranspositionTable,

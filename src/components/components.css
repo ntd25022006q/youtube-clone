@@ -1385,3 +1385,40 @@
     min-width: 0;
   }
 }
+
+/* Watch Progress Bar on VideoCard Thumbnails & Clickable Timestamps */
+.video-card-watch-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.28);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.video-card-watch-progress-fill {
+  height: 100%;
+  background: #ff0000;
+  transition: width 0.2s ease;
+}
+
+.description-timestamp-btn {
+  display: inline;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: #3ea6ff;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.description-timestamp-btn:hover {
+  text-decoration: underline;
+  background: rgba(62, 166, 255, 0.12);
+}

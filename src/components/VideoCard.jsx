@@ -53,6 +53,18 @@ const getSafeDeterministicThumbnail = (id = "", title = "") => {
   return SAFE_FALLBACK_THUMBNAILS[index];
 };
 
+const getSavedWatchProgressPct = (videoId) => {
+  if (!videoId) return 0;
+  try {
+    const raw = localStorage.getItem("yt_watch_progress");
+    if (!raw) return 0;
+    const entry = JSON.parse(raw)[videoId];
+    return entry && entry.pct >= 3 ? Math.min(100, entry.pct) : 0;
+  } catch {
+    return 0;
+  }
+};
+
 const getPlayableVideoId = (rawId = '') => {
   if (!rawId) return 'abPmZCZZrFA';
   let s = String(rawId).trim();
@@ -270,6 +282,11 @@ const VideoCard = ({ video }) => {
           <span className={`video-duration ${isLive ? "live-badge-red" : ""}`}>
             {isLive ? "TRỰC TIẾP" : (video.duration || "10:00")}
           </span>
+          {!isLive && getSavedWatchProgressPct(video?.id) >= 3 && (
+            <div className="video-card-watch-progress-track" aria-hidden="true">
+              <div className="video-card-watch-progress-fill" style={{ width: `${getSavedWatchProgressPct(video?.id)}%` }} />
+            </div>
+          )}
         </div>
 
         <div className="video-info-container">

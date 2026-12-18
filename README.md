@@ -39,9 +39,9 @@ flowchart LR
 ## Điểm nổi bật & Nâng cấp cốt lõi
 
 ### 1. Đồng bộ Realtime 100% từ `youtube.com` qua `youtubei.js` (`src/server/innertubeService.js`)
-- **Trang Xem Video (`/watch`)**: Lấy trực tiếp tiêu đề, mô tả, lượt xem thực, số lượt thích chính xác (`basic.like_count`), thời lượng thực của danh sách video đề xuất, thông tin kênh chủ sở hữu và bình luận phân trang (`continuation`). Không dùng số cứng giả lập hay nhãn kênh mặc định sai lệch.
-- **Trang Kênh (`/channel`)**: Bóc tách đầy đủ `AboutChannelView` & `ContentMetadataView` của `youtubei.js` v18 (lấy đúng `@handle`, lượng người đăng ký thực tế, tổng số video, banner, avatar, và đồng bộ song song các tab `Trang chủ`, `Video`, `Shorts`, `Trực tiếp`, `Bản phát hành`, `Danh sách phát`, `Bài đăng`).
-- **Tối ưu chống lỗi CORS & 404**: Loại bỏ fallback sang các domain Invidious công cộng bị CORS khi InnerTube cục bộ đã trả về phản hồi hợp lệ (`success: true`), đồng thời lọc sạch instance `null`/`undefined`.
+- **Trang Xem Video (`/watch`)**: Lấy trực tiếp tiêu đề, mô tả, lượt xem thực, số lượt thích chính xác (`basic.like_count`), thời lượng thực của danh sách video đề xuất, thông tin kênh chủ sở hữu, mô tả/bình luận hỗ trợ **mốc thời gian bấm tua nhanh (`0:45`, `1:12:30`)**, và tự động **lưu & khôi phục tiến độ xem** kèm thanh đỏ trên thẻ video ([VideoCard.jsx](src/components/VideoCard.jsx)).
+- **Trang Kênh (`/channel`)**: Bóc tách đầy đủ `AboutChannelView` & `ContentMetadataView` của `youtubei.js` v18 (lấy đúng `@handle`, lượng người đăng ký thực tế, tổng số video, banner, avatar), kèm giới hạn timeout cho từng tab phụ để trang Kênh tải nhanh và ổn định.
+- **Tối ưu tốc độ & Cache thông minh**: Cache TTL 5–10 phút cho search/watch, hover prefetch trực tiếp qua `/api/youtube-watch` & `/api/youtube-channel`, và loại bỏ hoàn toàn các fallback domain Invidious bị CORS/502 khi InnerTube cục bộ hoạt động.
 
 ### 2. Nhân tăng tốc Rust WebAssembly (`rust-engine/` → `public/wasm/yt_fast_engine.wasm`)
 Biên dịch bằng `rustc 1.96.0` / `cargo 1.96.0` với profile release tối ưu tối đa (`opt-level = 3`, `lto = true`, `panic = "abort"`, `strip = true`, kích thước chỉ **50,820 bytes**):
@@ -51,7 +51,7 @@ Biên dịch bằng `rustc 1.96.0` / `cargo 1.96.0` với profile release tối 
 - `extract_topic_scores_utf8` & `cosine_sim_slice`: Trích xuất vector 8 chủ đề và tính độ tương đồng Cosine cho thuật toán đề xuất [youtubeRecommendation.js](src/utils/youtubeRecommendation.js).
 
 ### 3. Desktop + Mobile Responsive Parity
-- **Desktop (`>= 1300px`)**: Lưới 4 cột cân đối tuyệt đối (tự động căn bội số 4 cho cả phần trên và dưới Shorts, 0 thẻ lẻ hàng), Miniplayer nổi góc dưới phải có kéo thả, Shortcuts đầy đủ (`Space`/`k`, `f`, `t`, `i`, `m`, `0-9`, mũi tên).
+- **Desktop (`>= 1300px`)**: Lưới 4 cột cân đối tuyệt đối (tự động căn bội số 4 cho cả phần trên và dưới Shorts, 0 thẻ lẻ hàng), Miniplayer nổi góc dưới phải có kéo thả, bộ phím tắt chuẩn YouTube (`Space`/`k`, `j`/`l`, `,`/`.` tua từng khung hình khi tạm dừng, `f`, `t`, `i`, `m`, `0-9`, `?`, mũi tên).
 - **Mobile (`<= 768px` & `<= 640px`)**:
   - Thanh **Mobile Bottom Navigation** cố định đáy màn hình ([MobileBottomNav.jsx](src/components/MobileBottomNav.jsx)) với 5 tab chuẩn YouTube (`Trang chủ`, `Shorts`, `Kênh đăng ký`, `Đã xem`, `Đã thích`), hỗ trợ `env(safe-area-inset-bottom)`.
   - Header di động thu gọn thanh tìm kiếm thành nút kính lúp mở rộng toàn chiều rộng kèm nút Quay lại ([Header.jsx](src/components/Header.jsx)).
@@ -87,6 +87,7 @@ Youtube/
 │   ├── Cargo.toml                   # Cấu hình release LTO + panic=abort
 │   └── src/lib.rs                   # MMoE batch, FNV-1a dedupe, UTF-8 Vietnamese search
 ├── scripts/
+│   ├── qa_automated.mjs             # Suite kiểm thử tự động toàn diện (`npm test`)
 │   └── test_rust_wasm.mjs           # Bộ kiểm thử & benchmark Rust WASM
 ├── src/
 │   ├── App.jsx                      # Route code-splitting, Miniplayer, ErrorBoundary
@@ -139,8 +140,9 @@ cp rust-engine/target/wasm32-unknown-unknown/release/yt_fast_engine.wasm public/
 node scripts/test_rust_wasm.mjs
 ```
 
-### 3. Kiểm tra chất lượng mã nguồn & Build Production
+### 3. Kiểm thử tự động toàn diện, Lint & Build Production
 ```bash
+npm test
 npm run lint
 npm run build
 ```
