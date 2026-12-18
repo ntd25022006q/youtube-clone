@@ -298,6 +298,93 @@ export function rustExtractTopicVector(text) {
   return null; // Caller falls back to JS implementation
 }
 
+/**
+ * Batch-score N candidate videos in a single zero-GC Rust WASM call.
+ * Each item in `featureRows` is [cosineSim, views, hoursAgo, lambda, channelElo, userElo, isSubscribed (0|1), diversityPenalty].
+ */
+export function rustBatchComputeMmoeScores(featureRows) {
+  if (!Array.isArray(featureRows) || featureRows.length === 0) return [];
+  const count = featureRows.length;
+
+  if (wasmExports && wasmMemory && wasmExports.batch_compute_mmoe_scores && wasmExports.alloc && wasmExports.dealloc) {
+    const featBytes = count * 8 * 8;
+    const outBytes = count * 8;
+    const fPtr = wasmExports.alloc(featBytes);
+    const oPtr = wasmExports.alloc(outBytes);
+    if (fPtr && oPtr) {
+      const fView = new Float64Array(wasmMemory.buffer, fPtr, count * 8);
+      for (let i = 0; i < count; i++) {
+        const row = featureRows[i];
+        const base = i * 8;
+        fView[base] = row[0] || 0;
+        fView[base + 1] = row[1] || 0;
+        fView[base + 2] = row[2] || 0;
+        fView[base + 3] = row[3] ?? 0.005;
+        fView[base + 4] = row[4] || 1500;
+        fView[base + 5] = row[5] || 1500;
+        fView[base + 6] = row[6] ? 1 : 0;
+        fView[base + 7] = row[7] || 0;
+      }
+      wasmExports.batch_compute_mmoe_scores(fPtr, count, oPtr);
+      const oView = new Float64Array(wasmMemory.buffer, oPtr, count);
+      const results = Array.from(oView);
+      wasmExports.dealloc(fPtr, featBytes);
+      wasmExports.dealloc(oPtr, outBytes);
+      callsAccelerated += count;
+      return results;
+    }
+    if (fPtr) wasmExports.dealloc(fPtr, featBytes);
+    if (oPtr) wasmExports.dealloc(oPtr, outBytes);
+  }
+
+  return featureRows.map((row) =>
+    rustComputeMmoeScore(row[0], row[1], row[2], row[3] ?? 0.005, row[4] || 1500, row[5] || 1500, Boolean(row[6]), row[7] || 0)
+  );
+}
+
+/**
+ * Deduplicate string IDs in linear memory via Rust FNV-1a + open-addressed u32 table.
+ * Returns array of kept unique indices (or boolean mask).
+ */
+export function rustDedupeIds(ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  const count = ids.length;
+
+  if (wasmExports && wasmMemory && wasmExports.dedupe_hashes_u32 && wasmExports.alloc && wasmExports.dealloc) {
+    const hBytes = count * 4;
+    const mBytes = count;
+    const hPtr = wasmExports.alloc(hBytes);
+    const mPtr = wasmExports.alloc(mBytes);
+    if (hPtr && mPtr) {
+      const hView = new Uint32Array(wasmMemory.buffer, hPtr, count);
+      for (let i = 0; i < count; i++) {
+        const s = String(ids[i] || "");
+        // Hash string cleanly without touching hPtr/mPtr during loop
+        let hash = 0x811c9dc5;
+        for (let j = 0; j < s.length; j++) {
+          hash ^= s.charCodeAt(j);
+          hash = Math.imul(hash, 0x01000193);
+        }
+        hView[i] = hash >>> 0;
+      }
+      wasmExports.dedupe_hashes_u32(hPtr, count, mPtr);
+      const mView = new Uint8Array(wasmMemory.buffer, mPtr, count);
+      const unique = [];
+      for (let i = 0; i < count; i++) {
+        if (mView[i] === 1) unique.push(ids[i]);
+      }
+      wasmExports.dealloc(hPtr, hBytes);
+      wasmExports.dealloc(mPtr, mBytes);
+      callsAccelerated += count;
+      return unique;
+    }
+    if (hPtr) wasmExports.dealloc(hPtr, hBytes);
+    if (mPtr) wasmExports.dealloc(mPtr, mBytes);
+  }
+
+  return Array.from(new Set(ids));
+}
+
 // Auto-initialize in browser environment immediately
 if (typeof window !== "undefined") {
   initRustEngine();

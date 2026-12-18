@@ -5458,3 +5458,188 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ==========================================================================
+   MOBILE & TABLET RESPONSIVE POLISH (YOUTUBE APP PARITY <= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* Watch page responsive adjustments */
+  .video-detail-page {
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    padding: 0 0 80px 0;
+    gap: 14px;
+    box-sizing: border-box;
+  }
+
+  .video-detail-main,
+  .video-player-outer-container,
+  .video-detail-sidebar {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .video-player-wrapper {
+    border-radius: 0 !important;
+    max-height: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+
+  .video-detail-title {
+    font-size: 17px;
+    line-height: 1.3;
+    padding: 0 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .channel-action-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 0 4px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .actions-section {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    box-sizing: border-box;
+  }
+
+  .actions-section::-webkit-scrollbar {
+    display: none;
+  }
+
+  .action-pill-btn,
+  .like-dislike-pill {
+    flex-shrink: 0;
+  }
+
+  /* Miniplayer docked neatly above bottom mobile navigation bar */
+  .global-watch-overlay.mini-mode {
+    left: 8px !important;
+    right: 8px !important;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    top: auto !important;
+    width: auto !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+
+  /* Channel page responsive adjustments */
+  .channel-banner-wrapper,
+  .channel-banner {
+    height: 120px !important;
+    border-radius: 10px !important;
+  }
+
+  .channel-header-content {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    padding: 12px 4px !important;
+  }
+
+  .channel-avatar-large {
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  .channel-title-large {
+    font-size: 22px !important;
+  }
+
+  .channel-header-stats {
+    flex-wrap: wrap;
+    font-size: 12.5px;
+  }
+
+  .channel-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    gap: 20px;
+    padding: 0 4px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .channel-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .channel-tab-btn {
+    flex-shrink: 0;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  /* Shorts page mobile overlay layout & spacing above mobile bottom nav */
+  .shorts-page-wrapper {
+    height: calc(100dvh - 112px) !important;
+    padding-bottom: 12px !important;
+  }
+
+  .shorts-page-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: calc(100dvh - 128px) !important;
+    min-height: calc(100dvh - 128px) !important;
+    max-height: calc(100dvh - 128px) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  .shorts-single-view {
+    height: 100% !important;
+    min-height: 100% !important;
+    max-height: 100% !important;
+    width: 100% !important;
+    padding: 0 !important;
+    box-sizing: border-box;
+  }
+
+  .short-video-and-actions {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    gap: 0 !important;
+    justify-content: center !important;
+  }
+
+  .short-video-player-frame {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    border-radius: 12px !important;
+  }
+
+  .short-actions-sidebar {
+    position: absolute !important;
+    right: 8px !important;
+    bottom: 64px !important;
+    z-index: 20 !important;
+    gap: 10px !important;
+  }
+
+  .short-video-info-overlay {
+    padding-right: 68px !important;
+  }
+
+  .shorts-nav-arrows {
+    display: none !important;
+  }
+}

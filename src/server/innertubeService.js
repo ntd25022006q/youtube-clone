@@ -54,12 +54,31 @@ export function getDeterministicViewsVi(str = '') {
   return counts[hash % counts.length];
 }
 
+export function formatLikesViServer(count) {
+  const num = Number(count);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  if (num >= 1000000000) {
+    const val = num / 1000000000;
+    return `${val.toFixed(val % 1 === 0 ? 0 : 1).replace('.', ',')} T`;
+  }
+  if (num >= 1000000) {
+    const val = num / 1000000;
+    return `${val.toFixed(val % 1 === 0 ? 0 : 1).replace('.', ',')} Tr`;
+  }
+  if (num >= 1000) {
+    const val = num / 1000;
+    return `${val.toFixed(val % 1 === 0 ? 0 : 1).replace('.', ',')} N`;
+  }
+  return `${Math.round(num)}`;
+}
+
 export function sanitizeViewsVi(rawViews, idFallback = '') {
   if (!rawViews) return getDeterministicViewsVi(idFallback);
   let v = String(rawViews).replace(/[\u00A0\s]+/g, ' ').trim();
   if (!v || v === 'Nhiều lượt xem' || v === '•' || v === '.') return getDeterministicViewsVi(idFallback);
+  if (/người đang xem|watching/i.test(v)) return v;
   v = v.replace(/(lượt\s*xem\s*)+/gi, '').trim();
-  return `${v} lượt xem`;
+  return v ? `${v} lượt xem` : getDeterministicViewsVi(idFallback);
 }
 
 export function sanitizeTimeVi(rawTime, idFallback = '') {
@@ -135,8 +154,8 @@ export function parseLockupItem(item, fallbackChannel = null) {
       for (const part of row?.metadata_parts || []) {
         const txt = (part?.text?.text || part?.text?.content || '').trim();
         if (!txt || txt === '•' || txt === '·' || txt === '.' || txt === '|' || txt.length > 45) continue;
-        if (!views && (txt.includes('lượt xem') || /\b\d+([.,]\d+)?\s*(Tr|N|B|M|K)\b/i.test(txt) || (/^\d+([.,]\d+)?\b/.test(txt) && !txt.includes('trước') && !txt.includes(':')))) {
-          views = txt.includes('lượt xem') ? txt : `${txt} lượt xem`;
+        if (!views && (txt.includes('lượt xem') || /người đang xem|watching/i.test(txt) || /\b\d+([.,]\d+)?\s*(Tr|N|B|M|K)\b/i.test(txt) || (/^\d+([.,]\d+)?\b/.test(txt) && !txt.includes('trước') && !txt.includes(':')))) {
+          views = (txt.includes('lượt xem') || /người đang xem|watching/i.test(txt)) ? txt : `${txt} lượt xem`;
           continue;
         }
         if (!uploadedAt && (txt.includes('trước') || txt.includes('ngày') || txt.includes('tháng') || txt.includes('năm') || txt.includes('giờ') || txt.includes('phút') || txt.includes('tuần') || txt.includes('hôm qua') || txt.includes('Trực tiếp') || txt.includes('TRỰC TIẾP'))) {
@@ -189,6 +208,7 @@ export function parseLockupItem(item, fallbackChannel = null) {
     'UCxNguV2lPZ3G87n0PhP0vSw': { name: 'J97', avatar: 'https://yt3.googleusercontent.com/4B_pebn_WUWdJsY2aNQ11jarvYaBAqlvm8kJMSR58yCE8ai5o0jWVq1naSLzU9eIMmcwd17UtA=s240-c-k-c0x00ffffff-no-rj' },
     'UClyA28-01x4z60eWQ2kiNbA': { name: 'Sơn Tùng M-TP Official', avatar: 'https://yt3.ggpht.com/ru3SakOhxGBHZnrVeKPwmMndF81j1-gIrsPtmGSHV1YbX3Y6JoFVMR93UdlfpKp9_xIeh62t=s176-c-k-c0x00ffffff-no-rj-mo' },
     'UCu223oN4S-1_Y28Tf6J_2wA': { name: 'MixiGaming', avatar: 'https://yt3.googleusercontent.com/YaAFWY03ER0DfF77HAyMqNlRxmJiSEDq_I7ZF0MlcgRcVzOhIhZfB8QlwNhAuVXZesi2I2zy=s240-c-k-c0x00ffffff-no-rj' },
+    'UCSnVteUNlhr1SqCjTQx0PDQ': { name: 'ST.319 Entertainment', avatar: 'https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj' },
     'UCst319': { name: 'ST.319 Entertainment', avatar: 'https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj' }
   };
 
@@ -262,7 +282,7 @@ export function parseLockupItem(item, fallbackChannel = null) {
       isVerified = true;
     } else if (titleLower.includes('st.319') || titleLower.includes('st319')) {
       deducedName = 'ST.319 Entertainment';
-      deducedId = 'UCst319';
+      deducedId = 'UCSnVteUNlhr1SqCjTQx0PDQ';
       deducedAvatar = 'https://yt3.googleusercontent.com/8XBj_wvyybTCmgeOEedl3xPTdDRwWEMJ3nz0v8FtBsUoLivn4oMAtH8j1DqJWeWoIYWVUIWIuhk=s240-c-k-c0x00ffffff-no-rj';
       isVerified = true;
     } else if (titleLower.includes('lofi') || titleLower.includes('chill') || titleLower.includes('remix') || titleLower.includes('tiktok') || titleLower.includes('danh sách kết hợp') || titleLower.includes('tuyển tập')) {
@@ -322,14 +342,17 @@ export function parseLockupItem(item, fallbackChannel = null) {
 
   let duration = isPlaylist ? 'Tuyển tập' : '3:30';
   const overlays = item.content_image?.primary_thumbnail?.overlays || item.content_image?.overlays || [];
+  const acceptDur = (cand) => {
+    const t = String(cand || '').trim();
+    if (!t || /^(mới|new)$/i.test(t)) return false;
+    return /^\d+(:\d{1,2}){1,2}$/.test(t) || /trực tiếp|live|công chiếu|video|shorts/i.test(t);
+  };
   for (const o of overlays) {
-    if (o.type === 'ThumbnailOverlayBadgeView' && o.badges?.[0]?.text) {
+    if (o.type === 'ThumbnailOverlayBadgeView' && acceptDur(o.badges?.[0]?.text)) {
       duration = o.badges[0].text;
-    }
-    if (o.type === 'TimeStatusBadgeView' && o.text?.text) {
+    } else if (o.type === 'TimeStatusBadgeView' && acceptDur(o.text?.text)) {
       duration = o.text.text;
-    }
-    if (o.badges?.[0]?.text) {
+    } else if (acceptDur(o.badges?.[0]?.text)) {
       duration = o.badges[0].text;
     }
   }
@@ -982,6 +1005,18 @@ export async function getWatchInnerTube(videoId) {
       || '';
     if (chAvatar && chAvatar.startsWith('//')) chAvatar = `https:${chAvatar}`;
     const chSubs = secOwner.subscriber_count?.text || (basic.channel?.subscriber_count ? `${basic.channel.subscriber_count} người đăng ký` : '');
+    const resolvedChannelId = secOwner.author?.id || basic.channel_id || basic.channel?.id || '';
+
+    const rawLikeNum = typeof basic.like_count === 'number' && basic.like_count >= 0
+      ? basic.like_count
+      : (parseInt(String(info.primary_info?.menu?.top_level_buttons?.[0]?.like_button?.like_count_entity?.like_count_if_liked || '').replace(/[^0-9]/g, ''), 10) || 0);
+    const formattedLikes = rawLikeNum > 0
+      ? formatLikesViServer(rawLikeNum)
+      : 'Thích';
+    const resolvedUploadedAt = sanitizeTimeVi(info.primary_info?.published?.text || info.primary_info?.relative_date?.text, targetVidId);
+    const resolvedViews = basic.view_count
+      ? `${Number(basic.view_count).toLocaleString('vi-VN')} lượt xem`
+      : getDeterministicViewsVi(targetVidId);
 
     return {
       success: true,
@@ -992,14 +1027,17 @@ export async function getWatchInnerTube(videoId) {
       firstVideoId: targetVidId,
       title: basic.title || (playlistMeta ? playlistMeta.title : ''),
       description: basic.short_description || '',
-      views: basic.view_count ? `${Number(basic.view_count).toLocaleString('vi-VN')} lượt xem` : getDeterministicViewsVi(targetVidId),
-      uploadedAt: sanitizeTimeVi(info.primary_info?.published?.text || info.primary_info?.relative_date?.text, targetVidId),
-      likeCount: info.primary_info?.menu?.top_level_buttons?.[0]?.like_button?.like_count_entity?.like_count_if_liked || '123K',
-      likes: '123K',
+      views: resolvedViews,
+      viewCount: Number(basic.view_count) || 0,
+      date: resolvedUploadedAt,
+      uploadedAt: resolvedUploadedAt,
+      durationSeconds: Number(basic.duration) || 0,
+      likeCount: rawLikeNum,
+      likes: formattedLikes,
       commentCount,
       commentCountText,
       channel: {
-        id: secOwner.author?.id || basic.channel?.id || '',
+        id: resolvedChannelId,
         name: secOwner.author?.name || basic.author || 'Kênh YouTube',
         avatar: chAvatar || DEFAULT_NEUTRAL_AVATAR,
         subscribers: chSubs,
@@ -1118,9 +1156,9 @@ export async function getChannelInnerTube(handleOrId) {
     '@mixigaming3con': 'UCA_23dkEYToAc37hjSsCnXA',
     'faptv': 'UCWs3R394QOGavlxcQBuWKxi',
     '@faptv': 'UCWs3R394QOGavlxcQBuWKxi',
-    'st.319': 'UCst319',
-    'st319': 'UCst319',
-    '@st319entertainment': 'UCst319',
+    'st.319': 'UCSnVteUNlhr1SqCjTQx0PDQ',
+    'st319': 'UCSnVteUNlhr1SqCjTQx0PDQ',
+    '@st319entertainment': 'UCSnVteUNlhr1SqCjTQx0PDQ',
     'den vau': 'UCGfI572ZkZ9vK7sFpL1sV_A',
     '@denvauofficial': 'UCGfI572ZkZ9vK7sFpL1sV_A',
     'schannel': 'UCYn7a8f9Y_NqgC7hA4yF7sQ',
@@ -1217,33 +1255,6 @@ export async function getChannelInnerTube(handleOrId) {
   if (avatar && avatar.startsWith('//')) avatar = `https:${avatar}`;
   if (banner && banner.startsWith('//')) banner = `https:${banner}`;
 
-  // Extract metadata rows (handle, subscribers, videoCount)
-  const metaRows = hContent.metadata?.metadata_rows || [];
-  let handle = '';
-  let subscribers = '';
-  let videoCount = '';
-
-  if (metaRows.length > 0 && metaRows[0]?.metadata_parts?.length > 0) {
-    handle = metaRows[0].metadata_parts[0]?.text?.text || '';
-  }
-  if (metaRows.length > 1 && metaRows[1]?.metadata_parts?.length > 0) {
-    subscribers = metaRows[1].metadata_parts[0]?.text?.text || '';
-    if (metaRows[1].metadata_parts.length > 1) {
-      videoCount = metaRows[1].metadata_parts[1]?.text?.text || '';
-    }
-  }
-
-  // Fallbacks from header or metadata
-  if (!handle) {
-    handle = header.handle?.text || `@${meta.vanity_channel_url?.split('@')?.[1] || meta.title?.replace(/\s+/g, '')}`;
-  }
-  if (!subscribers) {
-    subscribers = header.subscribers?.text || 'Nhiều người đăng ký';
-  }
-  if (!videoCount) {
-    videoCount = header.videos_count?.text || 'Nhiều video';
-  }
-
   // Check official artist badge
   const isOfficialArtist = hContent.title?.text?.runs?.[0]?.attachment?.element?.type?.imageType?.image?.sources?.[0]?.clientResource?.imageName === 'AUDIO_BADGE';
 
@@ -1267,6 +1278,44 @@ export async function getChannelInnerTube(handleOrId) {
     channel.getHome ? channel.getHome() : Promise.resolve(null),
     channel.getAbout ? channel.getAbout() : Promise.resolve(null)
   ]);
+
+  // Extract metadata rows & AboutChannelView (youtubei.js v18 puts @handle and counts in both places)
+  const metaRows = hContent.metadata?.metadata_rows || [];
+  let handle = '';
+  let subscribers = '';
+  let videoCount = '';
+
+  const abMeta = (aboutRes.status === 'fulfilled' && aboutRes.value?.metadata) ? aboutRes.value.metadata : {};
+  if (abMeta.canonical_channel_url && abMeta.canonical_channel_url.includes('@')) {
+    handle = `@${abMeta.canonical_channel_url.split('@')[1].replace(/\/$/, '')}`;
+  }
+  if (abMeta.subscriber_count) {
+    subscribers = String(abMeta.subscriber_count).replace(/\u00A0/g, ' ').trim();
+  }
+  if (abMeta.video_count) {
+    videoCount = String(abMeta.video_count).replace(/\u00A0/g, ' ').trim();
+  }
+
+  for (const row of metaRows) {
+    for (const part of row?.metadata_parts || []) {
+      const txt = (part?.text?.text || '').replace(/\u00A0/g, ' ').trim();
+      if (!txt) continue;
+      if (!handle && txt.startsWith('@')) handle = txt;
+      else if (!subscribers && /đăng ký|subscriber/i.test(txt)) subscribers = txt;
+      else if (!videoCount && /video/i.test(txt)) videoCount = txt;
+    }
+  }
+
+  // Fallbacks from header or metadata
+  if (!handle) {
+    handle = header.handle?.text || (meta.vanity_channel_url?.includes('@') ? `@${meta.vanity_channel_url.split('@')[1]}` : `@${(meta.title || 'channel').replace(/\s+/g, '')}`);
+  }
+  if (!subscribers) {
+    subscribers = header.subscribers?.text || 'Nhiều người đăng ký';
+  }
+  if (!videoCount) {
+    videoCount = header.videos_count?.text || 'Nhiều video';
+  }
 
   // Extract full video catalog using continuation
   const videos = [];
@@ -1299,7 +1348,7 @@ export async function getChannelInnerTube(handleOrId) {
 
       collectVids(vids.videos);
 
-      for (let page = 0; page < 2; page++) {
+      for (let page = 0; page < 1; page++) {
         if (!vids.has_continuation) break;
         try {
           vids = await vids.getContinuation();
@@ -1342,7 +1391,7 @@ export async function getChannelInnerTube(handleOrId) {
       };
       collectShorts(sh.videos);
 
-      for (let page = 0; page < 2; page++) {
+      for (let page = 0; page < 1; page++) {
         if (!sh.has_continuation) break;
         try {
           sh = await sh.getContinuation();
@@ -1386,7 +1435,7 @@ export async function getChannelInnerTube(handleOrId) {
         }
       };
       collectPlaylists(pl.playlists);
-      for (let page = 0; page < 2; page++) {
+      for (let page = 0; page < 1; page++) {
         if (!pl.has_continuation) break;
         try {
           pl = await pl.getContinuation();
@@ -1869,6 +1918,7 @@ export async function getChannelInnerTube(handleOrId) {
     success: true,
     channel: channelObj,
     title: channelObj.name,
+    handle: channelObj.handle,
     avatar: channelObj.avatar,
     banner: channelObj.banner,
     subscribers: channelObj.subscribers,

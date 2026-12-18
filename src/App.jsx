@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState, useRef, lazy, Suspense } from "react";
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
+import MobileBottomNav from "./components/MobileBottomNav";
 import Home from "./pages/Home";
 import { YoutubeContext, YoutubeProvider } from "./context/YoutubeContext";
 import { User, Library, Clock, Film, Download, History as HistoryIcon, ThumbsUp, Tv } from "lucide-react";
@@ -303,6 +304,9 @@ function AppContent() {
           />
         </Suspense>
       )}
+
+      {/* YouTube Mobile Bottom Navigation (<= 768px) */}
+      <MobileBottomNav />
     </div>
   );
 }

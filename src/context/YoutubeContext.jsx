@@ -274,7 +274,7 @@ export const PREDEFINED_AVATARS = {
 };
 
 export const resolveChannelMetaFromVideo = (video) => {
-  if (!video) return { name: "V-Trending Music", avatar: PREDEFINED_AVATARS["sơn tùng m-tp"], id: "UClyA28-01x4z60eWQ2kiNbA", isVerified: true };
+  if (!video) return { name: "Kênh YouTube", avatar: getFallbackAvatar("YouTube"), id: "", isVerified: false };
   const title = (video.title || "").trim();
   const titleLower = title.toLowerCase();
   const ch = video.channel || {};
@@ -393,9 +393,9 @@ export const resolveChannelMetaFromVideo = (video) => {
       chAvatar = "https://yt3.googleusercontent.com/a-/ALV-UjXQ2hD0G-9P9h9p9g9h9g9h9g9h9g9h9g9h9g9h=s240-c-k-c0x00ffffff-no-rj";
       isVerified = true;
     } else {
-      chName = "V-Trending Music";
-      chAvatar = PREDEFINED_AVATARS["UClyA28-01x4z60eWQ2kiNbA"];
-      isVerified = true;
+      chName = "Kênh YouTube";
+      chAvatar = getFallbackAvatar("Kênh YouTube");
+      isVerified = false;
     }
   }
 
@@ -2711,19 +2711,23 @@ export const YoutubeProvider = ({ children }) => {
     let fetchedComments = [];
     let commentsContinuation = null;
     let rawApiCommentCount = 0;
+    let localInnerTubeSucceeded = false;
 
     // Priority 1: High-fidelity authentic YouTube comments via local InnerTube
     try {
       const ytCommRes = await fetch(`/api/youtube-comments?id=${encodeURIComponent(videoId)}`);
       if (ytCommRes.ok) {
         const commData = await ytCommRes.json();
-        if (commData && Array.isArray(commData.comments) && commData.comments.length > 0) {
-          fetchedComments = commData.comments;
+        if (commData && commData.success) {
+          localInnerTubeSucceeded = true;
+          if (Array.isArray(commData.comments) && commData.comments.length > 0) {
+            fetchedComments = commData.comments;
+          }
           commentsContinuation = commData.continuation || null;
           if (typeof commData.commentCount === 'number' && commData.commentCount > 0) {
             rawApiCommentCount = commData.commentCount;
           } else {
-            rawApiCommentCount = commData.comments.length;
+            rawApiCommentCount = fetchedComments.length;
           }
         }
       }
@@ -2731,7 +2735,7 @@ export const YoutubeProvider = ({ children }) => {
       console.warn("Local YouTube comments fetch failed, trying Invidious:", e);
     }
 
-    if (fetchedComments.length === 0) {
+    if (!localInnerTubeSucceeded && fetchedComments.length === 0) {
       const commentInstances = [
         primaryInstance,
         ...instances.filter(i => i !== primaryInstance)
@@ -3064,25 +3068,48 @@ export const YoutubeProvider = ({ children }) => {
         if (watchRes.ok) {
           const wJson = await watchRes.json();
           if (wJson && wJson.title) {
+            const parseDurSecs = (durStr, fallbackSecs = 210) => {
+              if (typeof durStr === 'number' && durStr > 0) return durStr;
+              const s = String(durStr || '').trim();
+              if (/^\d+(:\d{1,2}){1,2}$/.test(s)) {
+                const parts = s.split(':').map(Number);
+                if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+                if (parts.length === 2) return parts[0] * 60 + parts[1];
+              }
+              return fallbackSecs;
+            };
+            const realLikeCount = typeof wJson.likeCount === 'number' && wJson.likeCount >= 0
+              ? wJson.likeCount
+              : (parseInvidiousCount(wJson.likes || wJson.likeCount) || 0);
+            const realViewCount = typeof wJson.viewCount === 'number' && wJson.viewCount > 0
+              ? wJson.viewCount
+              : (parseInt(String(wJson.views || '').replace(/[^0-9]/g, ''), 10) || 100000);
             details = {
               videoId: video.id,
               title: wJson.title,
               description: wJson.description || "",
-              viewCount: wJson.views ? parseInt(String(wJson.views).replace(/[^0-9]/g, '')) || 100000 : 100000,
-              likeCount: wJson.likes ? parseInt(String(wJson.likes).replace(/[^0-9]/g, '')) || 5000 : 5000,
-              publishedText: wJson.date || "Gần đây",
-              author: wJson.channel?.name || video.channel?.name || "Kênh chính thức",
+              viewCount: realViewCount,
+              likeCount: realLikeCount,
+              publishedText: wJson.uploadedAt || wJson.date || "Gần đây",
+              lengthSeconds: wJson.durationSeconds || undefined,
+              duration: wJson.duration || video.duration,
+              author: wJson.channel?.name || video.channel?.name || "Kênh YouTube",
               authorId: wJson.channel?.id || video.channel?.id || "",
+              authorVerified: Boolean(wJson.channel?.isVerified),
               authorThumbnails: wJson.channel?.avatar ? [{ url: wJson.channel.avatar, width: 176, height: 176 }] : [],
               subCountText: wJson.channel?.subscribers || "",
+              commentCount: wJson.commentCount || 0,
+              commentCountText: wJson.commentCountText || "",
               recommendedVideos: (wJson.recommendedVideos || []).map(r => ({
                 videoId: r.id,
                 title: r.title,
-                lengthSeconds: 210,
+                lengthSeconds: parseDurSecs(r.duration, 210),
+                duration: r.duration || "3:30",
                 viewCountText: r.views,
                 publishedText: r.uploadedAt,
-                author: r.channel?.name || "Kênh chính thức",
+                author: r.channel?.name || "Kênh YouTube",
                 authorId: r.channel?.id || "",
+                authorVerified: Boolean(r.channel?.isVerified),
                 authorThumbnails: r.channel?.avatar ? [{ url: r.channel.avatar }] : [],
                 videoThumbnails: [{ url: r.thumbnailUrl || `https://i.ytimg.com/vi/${r.id}/hqdefault.jpg` }]
               })),
@@ -3114,8 +3141,11 @@ export const YoutubeProvider = ({ children }) => {
       const candidates = recommended.length > 0 ? recommended : videos.filter(v => v.id !== video.id);
       const sortedRecommended = getRelatedVideosRelevance(mappedDetails, candidates);
 
-      const finalTitle = (video.title && video.title !== "Đang tải...") ? video.title : mappedDetails.title;
-      const finalChannelName = (video.channel?.name && video.channel.name !== "Kênh" && video.channel.name !== "Kênh YouTube") ? video.channel.name : mappedDetails.channel.name;
+      const finalTitle = (mappedDetails.title && mappedDetails.title !== "Đang tải...") ? mappedDetails.title : ((video.title && video.title !== "Đang tải...") ? video.title : mappedDetails.title);
+      const isGenericChan = (n) => !n || n === "Kênh" || n === "Kênh YouTube" || n === "V-Trending Music";
+      const finalChannelName = !isGenericChan(mappedDetails.channel?.name)
+        ? mappedDetails.channel.name
+        : (!isGenericChan(video.channel?.name) ? video.channel.name : (mappedDetails.channel?.name || "Kênh YouTube"));
       let finalDescription = mappedDetails.description || video.description || "";
       if (!finalDescription) {
         finalDescription = `Cảm ơn các bạn đã theo dõi video "${finalTitle}".\n\n🔔 Đăng ký kênh "${finalChannelName}" để nhận thông báo khi có video mới nhất:\n👉 Hãy nhấn Like, Share và để lại Bình luận bên dưới để thảo luận cùng mọi người!\n\n#${finalChannelName.replace(/\s+/g, "")} #trending #vietnam`;
@@ -3143,8 +3173,10 @@ export const YoutubeProvider = ({ children }) => {
         },
         formatStreams: details.formatStreams || [],
         adaptiveFormats: details.adaptiveFormats || [],
-        comments: [], // Start empty, wait for async comments fetch
-        commentsLoading: true,
+        commentCount: details.commentCount || mappedDetails.commentCount || 0,
+        commentCountText: details.commentCountText || "",
+        comments: (Array.isArray(details.comments) && details.comments.length > 0) ? details.comments : [],
+        commentsLoading: !(Array.isArray(details.comments) && details.comments.length > 0),
         commentsContinuation: null,
         recommendedVideos: sortedRecommended
       };
@@ -3534,6 +3566,7 @@ export const YoutubeProvider = ({ children }) => {
             const chAvatar = itData.avatar || itCh.avatar || channel.avatar || getFallbackAvatar(chTitle);
             const chBanner = itData.banner || itCh.banner || channel.banner || getAuthenticBanner(channel.id, chTitle);
             const chSubs = isSonTungCh ? "11,9 Tr người đăng ký" : (itData.subscribers || itCh.subscribers || fallbackSubs);
+            const parsedSubsCount = isSonTungCh ? 11900000 : (parseInvidiousCount(chSubs) || fallbackSubsCount);
             const chDesc = itData.description || itCh.description || fallbackDesc;
             const isArtistChannel = !!(itData.releases?.length > 0 || isSonTungCh || (chTitle && chTitle.toLowerCase().includes("sơn tùng")));
             const parsedVideos = (itData.videos || []).map(v => ({
@@ -3548,9 +3581,9 @@ export const YoutubeProvider = ({ children }) => {
 
             const stringHandle = isSonTungCh 
               ? "@Sontungmtp" 
-              : (typeof itData.channel === "string" 
-                  ? itData.channel 
-                  : (itCh.handle || itData.handle || channel.handle || `@${(chTitle || "").toLowerCase().replace(/\s+/g, "")}`));
+              : (typeof itData.handle === "string" && itData.handle.trim()
+                  ? itData.handle.trim()
+                  : (itCh.handle || (typeof itData.channel === "string" ? itData.channel : "") || channel.handle || `@${(chTitle || "").toLowerCase().replace(/\s+/g, "")}`));
 
             const rawVidCountStr = isSonTungCh ? "221 video" : (itData.videoCount || itCh.videoCount || `${parsedVideos.length} video`);
 
@@ -3561,7 +3594,7 @@ export const YoutubeProvider = ({ children }) => {
               avatar: chAvatar,
               banner: chBanner,
               subscribers: chSubs,
-              subscribersCount: isSonTungCh ? 11900000 : fallbackSubsCount,
+              subscribersCount: parsedSubsCount,
               description: chDesc,
               videos: parsedVideos,
               shorts: itData.shorts || [],

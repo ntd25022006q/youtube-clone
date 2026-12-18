@@ -174,14 +174,19 @@ input {
   }
 }
 
+@media (max-width: 768px) {
+  .content-area,
+  .content-area.collapsed,
+  .content-area.no-sidebar {
+    padding: 12px 12px 76px 12px !important;
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+}
+
 @media (max-width: 549px) {
   .video-grid {
     grid-template-columns: 1fr;
     gap: 20px 0;
-  }
-  .content-area {
-    padding: 12px !important;
-    margin-left: 0 !important;
-    width: 100% !important;
   }
 }

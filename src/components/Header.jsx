@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useContext } from "react";
-import { Menu, Search, Mic, Video, Bell, X, User, LogOut, Globe, Zap } from "lucide-react";
+import { Menu, Search, Mic, Video, Bell, X, User, LogOut, Globe, Zap, ArrowLeft } from "lucide-react";
 import { YoutubeContext } from "../context/YoutubeContext";
 import { VoiceSearchModal, CreateVideoModal, GoogleLoginModal } from "./Modals";
 import "./components.css";
@@ -33,10 +33,12 @@ const Header = () => {
   const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
 
   const suggestionsRef = useRef(null);
   const notificationsRef = useRef(null);
   const userMenuRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   // Sync unread notifications count
   useEffect(() => {
@@ -141,6 +143,7 @@ const Header = () => {
     setSearchQuery(queryToUse);
     navigateTo("search", queryToUse);
     setShowSuggestions(false);
+    setIsMobileSearchOpen(false);
     setActiveSuggestionIndex(-1);
   };
 
@@ -149,6 +152,7 @@ const Header = () => {
     setSearchQuery(title);
     navigateTo("search", title);
     setShowSuggestions(false);
+    setIsMobileSearchOpen(false);
     setActiveSuggestionIndex(-1);
   };
 
@@ -193,7 +197,7 @@ const Header = () => {
   };
 
   return (
-    <header className="yt-header">
+    <header className={`yt-header ${isMobileSearchOpen ? "mobile-search-active" : ""}`}>
       <div className="header-left">
         <button
           className="icon-btn menu-btn"
@@ -227,9 +231,23 @@ const Header = () => {
 
       <div className="header-middle-wrapper" ref={suggestionsRef}>
         <form className="header-middle" onSubmit={handleSearchSubmit}>
+          {isMobileSearchOpen && (
+            <button
+              type="button"
+              className="icon-btn mobile-search-back-btn"
+              aria-label="Đóng tìm kiếm"
+              onClick={() => {
+                setIsMobileSearchOpen(false);
+                setShowSuggestions(false);
+              }}
+            >
+              <ArrowLeft size={20} />
+            </button>
+          )}
           <div className="search-bar-container">
             <div className="search-input-wrapper">
               <input
+                ref={searchInputRef}
                 type="text"
                 placeholder="Tìm kiếm"
                 value={inputVal}
@@ -277,6 +295,18 @@ const Header = () => {
       </div>
 
       <div className="header-right">
+        <button
+          type="button"
+          className="icon-btn mobile-search-open-btn"
+          aria-label="Mở tìm kiếm"
+          title="Tìm kiếm"
+          onClick={() => {
+            setIsMobileSearchOpen(true);
+            setTimeout(() => searchInputRef.current?.focus(), 40);
+          }}
+        >
+          <Search size={20} />
+        </button>
         {/* Voice search mic button */}
         <button
           className="icon-btn action-btn"

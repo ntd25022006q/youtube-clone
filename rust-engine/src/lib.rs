@@ -283,3 +283,83 @@ pub extern "C" fn extract_topic_scores_utf8(
         }
     }
 }
+
+/// Batch score `count` candidate videos in a single WASM call (zero JS-WASM boundary overhead per item).
+/// `features_ptr` holds `count * 8` f64 values laid out as:
+/// [cosine_sim, views, hours_ago, lambda, channel_elo, user_elo, is_subscribed (0/1), diversity_penalty]
+#[no_mangle]
+pub extern "C" fn batch_compute_mmoe_scores(
+    features_ptr: *const f64,
+    count: usize,
+    out_ptr: *mut f64,
+) {
+    if features_ptr.is_null() || out_ptr.is_null() || count == 0 {
+        return;
+    }
+    let features = unsafe { slice::from_raw_parts(features_ptr, count * 8) };
+    let out = unsafe { slice::from_raw_parts_mut(out_ptr, count) };
+
+    for i in 0..count {
+        let base = i * 8;
+        out[i] = compute_mmoe_score(
+            features[base],
+            features[base + 1],
+            features[base + 2],
+            features[base + 3],
+            features[base + 4],
+            features[base + 5],
+            if features[base + 6] != 0.0 { 1 } else { 0 },
+            features[base + 7],
+        );
+    }
+}
+
+/// Linear-memory deduplication for FNV-1a hashed feed item IDs using open-addressed linear probing.
+/// Writes 1 to `keep_mask_ptr[i]` for the first occurrence of each hash, 0 for duplicates.
+/// Returns the number of kept unique items.
+#[no_mangle]
+pub extern "C" fn dedupe_hashes_u32(
+    hashes_ptr: *const u32,
+    count: usize,
+    keep_mask_ptr: *mut u8,
+) -> usize {
+    if hashes_ptr.is_null() || keep_mask_ptr.is_null() || count == 0 {
+        return 0;
+    }
+    let hashes = unsafe { slice::from_raw_parts(hashes_ptr, count) };
+    let mask = unsafe { slice::from_raw_parts_mut(keep_mask_ptr, count) };
+
+    // Power-of-two open addressing hash table >= 2 * count for O(1) lookup with zero extra syscalls
+    let mut cap = 64usize;
+    let needed = count.saturating_mul(2).max(64);
+    while cap < needed {
+        cap <<= 1;
+    }
+    let table_mask = cap - 1;
+    let mut keys = vec![0u32; cap];
+    let mut used = vec![false; cap];
+    let mut kept = 0usize;
+
+    for i in 0..count {
+        let h = hashes[i];
+        let mut slot = (h as usize) & table_mask;
+        let mut found = false;
+        while used[slot] {
+            if keys[slot] == h {
+                found = true;
+                break;
+            }
+            slot = (slot + 1) & table_mask;
+        }
+        if found {
+            mask[i] = 0;
+        } else {
+            used[slot] = true;
+            keys[slot] = h;
+            mask[i] = 1;
+            kept += 1;
+        }
+    }
+
+    kept
+}
